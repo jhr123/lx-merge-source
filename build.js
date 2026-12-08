@@ -289,8 +289,9 @@ async function nextVersion(offline) {
   const jsdBase = `https://cdn.jsdelivr.net/gh/${repoSlug}@build`;
   // 主推 jsDelivr：固定地址，且每次发版可调 purge API 主动清缓存。
   // raw 作为国内备用地址（它的缓存没有清除接口，只能等几分钟自然过期）。
-  manifest.updateUrl = `${jsdBase}/lx-merge.js`;
-  manifest.stableUrl = `${jsdBase}/lx-merge.js`;
+  // 更新地址用 raw：兼容性最好（部分修改版客户端拉不动 jsDelivr，会报「参数不合法」）
+  manifest.updateUrl = `${rawBase}/lx-merge.js`;
+  manifest.stableUrl = `${rawBase}/lx-merge.js`;
   manifest.rawUrl = `${rawBase}/lx-merge.js`;
   // 额外产出一个版本化地址，两条 CDN 都缓存时可用它强制拿最新
   manifest.versionedUrl = `${rawBase}/v${version}/lx-merge.js`;
