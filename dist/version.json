@@ -1,6 +1,6 @@
 {
-  "version": "1.1.20261208",
-  "builtAt": "2026-12-08 07:31:01Z",
+  "version": "1.1.20261208.153654",
+  "builtAt": "2026-12-08 07:36:54Z",
   "sizeKB": 979.6,
   "sources": [
     {
@@ -106,12 +106,12 @@
     {
       "id": "anne",
       "name": "安妮独家",
-      "kb": 6.8
+      "kb": 7
     },
     {
       "id": "nya",
       "name": "nya",
-      "kb": 4.4
+      "kb": 4.5
     },
     {
       "id": "wuming",
@@ -121,17 +121,17 @@
     {
       "id": "zhizun",
       "name": "至尊源",
-      "kb": 9.9
+      "kb": 10.1
     },
     {
       "id": "monster",
       "name": "monster",
-      "kb": 11.1
+      "kb": 11.3
     },
     {
       "id": "zicheng",
       "name": "梓澄公益",
-      "kb": 2.9
+      "kb": 3
     },
     {
       "id": "ikunhk",
@@ -141,12 +141,12 @@
     {
       "id": "feimao",
       "name": "肥猫不肥",
-      "kb": 8.9
+      "kb": 9.2
     },
     {
       "id": "nianxin",
       "name": "念心",
-      "kb": 26
+      "kb": 26.1
     },
     {
       "id": "aya",
@@ -156,8 +156,9 @@
     {
       "id": "wending",
       "name": "稳定版",
-      "kb": 4.1
+      "kb": 4.2
     }
   ],
-  "healthUpdatedAt": null
+  "healthUpdatedAt": null,
+  "updateUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js"
 }

@@ -1,6 +1,7 @@
 /*!
  * @name 四平台 Hi-Res 合并音源 (lx-merge)
- * @description 14 个公开洛雪音源打包合一，按音质分档起跑，失败自动换源；QQ/网易/酷狗/酷我/咪咕/汽水 全平台
+ * @description 31 个公开洛雪音源打包合一，按音质分档起跑、失败自动换源；QQ/网易/酷狗/酷我/咪咕 全平台
+ * @version __BUILD_VERSION__
  * @author lx-merge builder
  * @license MIT
  *

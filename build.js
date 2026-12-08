@@ -125,12 +125,15 @@ async function getSource(item, offline) {
   }
 }
 
-function todayStamp() {
-  const d = new Date();
+/**
+ * 版本号：1.1.YYYYMMDD.HHmmss（北京时间，精确到秒）
+ * 精确到秒是必须的——否则同一天多次构建版本号一样，
+ * 播放器里的版本比对永远返回「没有新版」，就是之前看不到更新的原因。
+ */
+function buildVersion() {
   const p = (n) => String(n).padStart(2, '0');
-  // 北京时间
-  const bj = new Date(d.getTime() + 8 * 3600 * 1000);
-  return `${bj.getUTCFullYear()}${p(bj.getUTCMonth() + 1)}${p(bj.getUTCDate())}`;
+  const bj = new Date(Date.now() + 8 * 3600 * 1000);
+  return `1.1.${bj.getUTCFullYear()}${p(bj.getUTCMonth() + 1)}${p(bj.getUTCDate())}.${p(bj.getUTCHours())}${p(bj.getUTCMinutes())}${p(bj.getUTCSeconds())}`;
 }
 
 (async () => {
@@ -188,11 +191,12 @@ function todayStamp() {
   const engine = fs.readFileSync(path.join(ROOT, 'engine.js'), 'utf8');
   if (!engine.includes('/*__SOURCES__*/')) throw new Error('engine.js 里找不到 /*__SOURCES__*/ 占位符');
 
-  const version = '1.1.' + todayStamp();
+  const version = buildVersion();
   const builtAt = new Date().toISOString().replace('T', ' ').slice(0, 19) + 'Z';
 
   // 把版本号和子源名册注入引擎头部
-  const withMeta = engine
+  const stampVersion = engine.replace(/__BUILD_VERSION__/g, version);
+  const withMeta = stampVersion
     .replace("var BUILD_META = {};", `var BUILD_META = ${JSON.stringify({
       version, builtAt, sources: meta.map(m => m.id),
     })};`);
@@ -211,12 +215,10 @@ function todayStamp() {
     sources: meta.map(m => ({ id: m.id, name: m.name, kb: +(m.bytes / 1024).toFixed(1) })),
     healthUpdatedAt: health ? health.updatedAt : null,
   };
-  // 在 GitHub Actions 里跑时，自动把产物地址写进清单，
-  // 这样引擎弹「有新版本」时用户点一下就能拿到新文件。
-  if (process.env.GITHUB_REPOSITORY) {
-    manifest.updateUrl =
-      `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY}/build/lx-merge.js`;
-  }
+  // 产物地址：CI 里用仓库变量拼，本地构建则用固定仓库地址。
+  // 必须始终写进清单，否则引擎弹「有新版本」时没有可点的下载地址。
+  const repoSlug = process.env.GITHUB_REPOSITORY || 'jhr123/lx-merge-source';
+  manifest.updateUrl = `https://raw.githubusercontent.com/${repoSlug}/build/lx-merge.js`;
   fs.writeFileSync(path.join(DIST_DIR, 'version.json'), JSON.stringify(manifest, null, 2), 'utf8');
 
   // ---------- 汇报 ----------
