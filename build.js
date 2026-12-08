@@ -1,0 +1,205 @@
+/**
+ * 把 engine.js 和 sources/ 下的子源打成 dist/lx-merge.js
+ *
+ * 用法：
+ *   node build.js                 拉最新子源 + 查健康状态 + 构建
+ *   node build.js --no-fetch      只用本地已有的子源文件
+ *   node build.js --all           不做健康过滤，全部打进去
+ *   node build.js --only xinglan,xinghai
+ *   node build.js --offline       完全不联网（不拉子源也不查健康状态）
+ */
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = __dirname;
+const SRC_DIR = path.join(ROOT, 'sources');
+const DIST_DIR = path.join(ROOT, 'dist');
+
+const HEALTH_URL =
+  'https://raw.githubusercontent.com/pdone/lx-music-source/health-status/health-state.json';
+
+// 子源名册。id 必须和上游 health-state.json 的 sources 键名一致，
+// 这样健康过滤才能对上；对不上（比如 q1010）就当作「未检测」保留。
+const ROSTER = [
+  { id: 'xinglan',    name: '星澜聚合',   file: 'xinglan.js',
+    url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/xinglan/latest.js' },
+  { id: 'jiexiang',   name: '杰翔聚合',   file: 'jiexiang.js',
+    url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/jiexiang/latest.js' },
+  { id: 'xinghai',    name: '星海音乐源', file: 'xinghai.js',
+    url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/xinghai/latest.js' },
+  { id: 'q1010',      name: '1010音源',   file: 'q1010.js',
+    url: 'https://raw.githubusercontent.com/Lingeng27/lx-music-1010-source/main/1010.js' },
+  { id: 'yuningxi',   name: '玉宁熙-Pro', file: 'yuningxi.js',
+    url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/yuningxi/latest.js' },
+  { id: 'qdy',        name: 'QDY音源',    file: 'qdy.js',
+    url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/qdy/latest.js' },
+  { id: 'changqing',  name: '长青SVIP',   file: 'changqing.js',
+    url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/changqing/latest.js' },
+  { id: 'qingliang',  name: '轻量音源',   file: 'qingliang.js',
+    url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/qingliang/latest.js' },
+  { id: 'feichangdao',name: '非常刀',     file: 'feichangdao.js',
+    url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/feichangdao/latest.js' },
+  { id: 'helloworld', name: 'HelloWorld', file: 'helloworld.js',
+    url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/helloworld/latest.js' },
+  { id: 'suyin',      name: '溯音音源',   file: 'suyin.js',
+    url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/suyin/latest.js' },
+  { id: 'huanyin',    name: '幻音音源',   file: 'huanyin.js',
+    url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/huanyin/latest.js' },
+  { id: 'hyw',        name: 'HYWmusic',   file: 'hyw.js',
+    url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/hyw/latest.js' },
+  { id: 'huibq',      name: 'Huibq',      file: 'huibq.js',
+    url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/huibq/latest.js' },
+  // 已剔除 juhe（聚合API）：初始化失败时把异常抛成 unhandled rejection，
+  // 会污染控制台且在部分运行时直接中断脚本，1KB 的收益不值得这个风险。
+];
+
+function arg(name) {
+  const i = process.argv.indexOf(name);
+  return i >= 0 ? process.argv[i + 1] : null;
+}
+const has = (name) => process.argv.includes(name);
+
+async function fetchText(url, label) {
+  const res = await fetch(url, { headers: { 'user-agent': 'lx-merge-build' } });
+  if (!res.ok) throw new Error(`${label} HTTP ${res.status}`);
+  return res.text();
+}
+
+/** 拉健康状态；拿不到就返回 null，让构建继续（不能因为探测挂了就打不了包） */
+async function loadHealth(offline) {
+  if (offline) return null;
+  try {
+    const txt = await fetchText(HEALTH_URL, '健康状态');
+    const j = JSON.parse(txt);
+    return { sources: j.sources || {}, updatedAt: j.updated_at || '未知' };
+  } catch (e) {
+    console.warn('  ! 健康状态拉取失败，跳过过滤：' + e.message);
+    return null;
+  }
+}
+
+async function getSource(item, offline) {
+  const p = path.join(SRC_DIR, item.file);
+  const local = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
+  if (offline) {
+    if (!local) throw new Error(`${item.id} 本地不存在且指定了 --offline`);
+    return local;
+  }
+  try {
+    const text = await fetchText(item.url, item.id);
+    fs.writeFileSync(p, text, 'utf8');
+    return text;
+  } catch (e) {
+    if (local) {
+      console.warn(`  ! ${item.id} 下载失败，用本地旧副本（${local.length}B）：${e.message}`);
+      return local;
+    }
+    throw e;
+  }
+}
+
+function todayStamp() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  // 北京时间
+  const bj = new Date(d.getTime() + 8 * 3600 * 1000);
+  return `${bj.getUTCFullYear()}${p(bj.getUTCMonth() + 1)}${p(bj.getUTCDate())}`;
+}
+
+(async () => {
+  const offline = has('--offline');
+  const noFetch = has('--no-fetch');
+  const includeAll = has('--all');
+  const only = arg('--only');
+
+  let picked = only ? ROSTER.filter(s => only.split(',').includes(s.id)) : ROSTER.slice();
+  if (!picked.length) throw new Error('--only 没有匹配到任何子源');
+
+  fs.mkdirSync(DIST_DIR, { recursive: true });
+  fs.mkdirSync(SRC_DIR, { recursive: true });
+
+  // ---------- 健康过滤 ----------
+  const health = await loadHealth(offline || noFetch);
+  const healthLog = [];
+  if (health && !includeAll) {
+    const before = picked.length;
+    picked = picked.filter(s => {
+      const st = health.sources[s.id];
+      if (st === '失效') { healthLog.push(`${s.id}: 失效 → 剔除`); return false; }
+      if (st === '异常') { healthLog.push(`${s.id}: 异常 → 保留（运行时靠冷却兜底）`); return true; }
+      if (!st) { healthLog.push(`${s.id}: 未检测 → 保留`); return true; }
+      healthLog.push(`${s.id}: ${st} → 保留`);
+      return true;
+    });
+    if (picked.length !== before) {
+      console.log(`健康过滤：${before} → ${picked.length} 个`);
+    }
+  } else if (includeAll) {
+    console.log('--all：跳过健康过滤');
+  }
+
+  // ---------- 拉子源 ----------
+  console.log('拉取子源：');
+  const blocks = [];
+  const meta = [];
+  for (const item of picked) {
+    const code = await getSource(item, offline || noFetch);
+    const bytes = Buffer.byteLength(code, 'utf8');
+    blocks.push(
+      `  {\n    id: ${JSON.stringify(item.id)},\n    name: ${JSON.stringify(item.name)},\n` +
+      `    fn: function (globalThis, document) {\n` +
+      `/* ===== BEGIN ${item.id} (${item.name}) ===== */\n` +
+      code.replace(/\r\n/g, '\n') + `\n` +
+      `/* ===== END ${item.id} ===== */\n` +
+      `    },\n  }`
+    );
+    meta.push({ id: item.id, name: item.name, bytes });
+    console.log(`  - ${item.id.padEnd(12)} ${item.name.padEnd(10)} ${(bytes / 1024).toFixed(1)} KB`);
+  }
+
+  // ---------- 组装 ----------
+  const engine = fs.readFileSync(path.join(ROOT, 'engine.js'), 'utf8');
+  if (!engine.includes('/*__SOURCES__*/')) throw new Error('engine.js 里找不到 /*__SOURCES__*/ 占位符');
+
+  const version = '1.1.' + todayStamp();
+  const builtAt = new Date().toISOString().replace('T', ' ').slice(0, 19) + 'Z';
+
+  // 把版本号和子源名册注入引擎头部
+  const withMeta = engine
+    .replace("var BUILD_META = {};", `var BUILD_META = ${JSON.stringify({
+      version, builtAt, sources: meta.map(m => m.id),
+    })};`);
+
+  const payload = 'var SOURCES = [\n' + blocks.join(',\n') + '\n];';
+  const out = withMeta.replace('/*__SOURCES__*/', () => payload);
+
+  const distPath = path.join(DIST_DIR, 'lx-merge.js');
+  fs.writeFileSync(distPath, out, 'utf8');
+
+  // ---------- 版本清单（在线更新提示用） ----------
+  const manifest = {
+    version,
+    builtAt,
+    sizeKB: +(Buffer.byteLength(out, 'utf8') / 1024).toFixed(1),
+    sources: meta.map(m => ({ id: m.id, name: m.name, kb: +(m.bytes / 1024).toFixed(1) })),
+    healthUpdatedAt: health ? health.updatedAt : null,
+  };
+  // 在 GitHub Actions 里跑时，自动把产物地址写进清单，
+  // 这样引擎弹「有新版本」时用户点一下就能拿到新文件。
+  if (process.env.GITHUB_REPOSITORY) {
+    manifest.updateUrl =
+      `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY}/build/lx-merge.js`;
+  }
+  fs.writeFileSync(path.join(DIST_DIR, 'version.json'), JSON.stringify(manifest, null, 2), 'utf8');
+
+  // ---------- 汇报 ----------
+  console.log('');
+  console.log('构建完成 → ' + distPath);
+  console.log('  版本：' + version);
+  console.log('  体积：' + manifest.sizeKB + ' KB');
+  console.log('  子源：' + meta.length + ' 个');
+  if (healthLog.length) {
+    console.log('  健康状态（探测于 ' + (health ? health.updatedAt : '-') + '）：');
+    healthLog.forEach(l => console.log('    · ' + l));
+  }
+})().catch(e => { console.error('构建失败：', e.message); process.exit(1); });

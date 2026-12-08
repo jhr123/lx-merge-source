@@ -1,0 +1,56 @@
+name: build
+
+# 每天北京时间 02:30（UTC 18:30）自动重建，产物推到 build 分支。
+# 上游 pdone 的健康探测在 01:00 跑，排在它后面刚好用上最新状态。
+on:
+  schedule:
+    - cron: '30 18 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 拉子源 + 健康过滤 + 打包
+        run: node build.js
+
+      - name: 单元测试（不通过就不发布）
+        run: node test/run.js
+
+      - name: 发布到 build 分支
+        run: |
+          set -e
+          mkdir -p /tmp/out
+          cp dist/lx-merge.js dist/version.json /tmp/out/
+
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # 每次都是全新一条提交，force push 覆盖，不留历史
+          git checkout --orphan build-new
+          git rm -rf . --quiet || true
+          cp /tmp/out/lx-merge.js /tmp/out/version.json .
+          git add lx-merge.js version.json
+          git commit -m "build: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git branch -D build 2>/dev/null || true
+          git branch -m build
+          git push -f origin build
+
+      - name: 输出导入链接
+        run: |
+          echo "### 洛雪在线导入链接" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          echo "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/build/lx-merge.js" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          cat dist/version.json >> $GITHUB_STEP_SUMMARY

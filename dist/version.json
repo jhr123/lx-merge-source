@@ -1,0 +1,78 @@
+{
+  "version": "1.1.20261208",
+  "builtAt": "2026-12-08 06:41:53Z",
+  "sizeKB": 530,
+  "sources": [
+    {
+      "id": "xinglan",
+      "name": "星澜聚合",
+      "kb": 72.6
+    },
+    {
+      "id": "jiexiang",
+      "name": "杰翔聚合",
+      "kb": 89.3
+    },
+    {
+      "id": "xinghai",
+      "name": "星海音乐源",
+      "kb": 24.7
+    },
+    {
+      "id": "q1010",
+      "name": "1010音源",
+      "kb": 20.8
+    },
+    {
+      "id": "yuningxi",
+      "name": "玉宁熙-Pro",
+      "kb": 141.2
+    },
+    {
+      "id": "qdy",
+      "name": "QDY音源",
+      "kb": 30.4
+    },
+    {
+      "id": "changqing",
+      "name": "长青SVIP",
+      "kb": 27
+    },
+    {
+      "id": "qingliang",
+      "name": "轻量音源",
+      "kb": 25.8
+    },
+    {
+      "id": "feichangdao",
+      "name": "非常刀",
+      "kb": 17.4
+    },
+    {
+      "id": "helloworld",
+      "name": "HelloWorld",
+      "kb": 20.9
+    },
+    {
+      "id": "suyin",
+      "name": "溯音音源",
+      "kb": 17.2
+    },
+    {
+      "id": "huanyin",
+      "name": "幻音音源",
+      "kb": 7.1
+    },
+    {
+      "id": "hyw",
+      "name": "HYWmusic",
+      "kb": 11.8
+    },
+    {
+      "id": "huibq",
+      "name": "Huibq",
+      "kb": 2.7
+    }
+  ],
+  "healthUpdatedAt": null
+}

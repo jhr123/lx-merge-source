@@ -1,0 +1,5 @@
+# 测试过程生成的临时产物
+test/fixture*.js
+test/ck-*.js
+test/*-bundle.js
+node_modules/
