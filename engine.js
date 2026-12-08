@@ -52,7 +52,7 @@ var CONFIG = {
   initWait: 1200,
 
   // 子源优先级，靠前的先试。留空按音质匹配度排。
-  order: ['doubao', 'qixian', 'helloworld', 'xinglan', 'huibi', 'kxh', 'duopingtai', 'jiexiang', 'huanyin', 'luoxue', 'hei', 'xigua', 'yibai6', 'yibai4', 'kuwomobile', 'kuwocar', 'xinghai', 'yuningxi', 'qdy', 'kulao'],
+  order: ['xinglan', 'jiexiang', 'xinghai', 'qixian', 'huibi', 'kulao', 'doubao', 'xigua'],
   // 禁用的子源，例如 ['q1010']
   disable: [],
   // 各平台音质上限，例如 { mg: 'flac' } 表示咪咕最高只报 flac
@@ -70,8 +70,10 @@ var CONFIG = {
   // 在线更新提示：启动后比对版本，有新版就通过洛雪的 updateAlert 弹一次提示。
   // 留空则关闭。
   updateUrl: 'https://raw.githubusercontent.com/jhr123/lx-merge-source/build/version.json',
+  // 试听片段过滤：估算时长低于这么多秒就判为不可用（很多源拿不到正片会给 30~60 秒片段）
+  minSeconds: 60,
   // 音质兜底：请求的档位所有源都失败时，自动退到相邻档位再试（128k↔320k↔flac）
-  qualityFallback: true,
+  qualityFallback: false,
   // 打开后会把每个子源的加载情况挂到 globalThis.__lxMergeSubs，方便排查
   debug: false,
 };
@@ -272,7 +274,21 @@ var BUILD_META = {};
   function ckey(p, info, q) { return p + '|' + songKey(info) + '|' + q; }
 
   // ---------- 直链探活 ----------
-  function probe(url, timeout) {
+  // 各音质的大致码率（字节/秒），用来把「文件总大小」换算成时长
+  var BYTES_PER_SEC = {
+    '128k': 16000, '192k': 24000, '320k': 40000, flac: 110000,
+    flac24bit: 160000, hires: 160000, atmos: 160000, atmos_plus: 160000, master: 160000,
+  };
+  function totalBytesFromHeaders(h) {
+    if (!h) return 0;
+    var cr = h['content-range'] || h['Content-Range'];
+    if (cr) { var m = /\/(\d+)\s*$/.exec(cr); if (m) return Number(m[1]); }
+    var cl = h['content-length'] || h['Content-Length'];
+    if (cl) return Number(cl);
+    return 0;
+  }
+
+  function probe(url, timeout, quality) {
     return new Promise(function (resolve) {
       var done = false;
       var timer = setTimeout(function () {
@@ -297,6 +313,17 @@ var BUILD_META = {};
             var head = body.slice(0, 64);
             if (/^\s*</.test(head)) return resolve(false);   // HTML 错误页
             if (/^\s*\{/.test(head)) return resolve(false);  // JSON 错误
+          }
+          // 时长下限：用 Content-Range/Content-Length 的总字节数 ÷ 码率估时长。
+          // 很多源拿不到正片时会给 30~60 秒的「试听片段」，体积小得离谱，
+          // 光看 HTTP 200 是看不出来的 —— 这里按估算时长直接毙掉。
+          if (CONFIG.minSeconds > 0 && quality) {
+            var total = totalBytesFromHeaders(res && res.headers);
+            var bps = BYTES_PER_SEC[String(quality).toLowerCase()];
+            if (total > 0 && bps) {
+              var sec = total / bps;
+              if (sec < CONFIG.minSeconds) return resolve(false);
+            }
           }
           resolve(true);
         });
@@ -417,7 +444,7 @@ var BUILD_META = {};
           // 只在「明确失败」时才拒绝：HTTP>=400、返回 HTML、返回 JSON 错误。
           // 超时 / 网络异常一律放行——QQ、酷我 CDN 对 Range 请求经常慢或不支持，
           // 若把超时当失败会把好链接误杀（实测比单挂星澜还差就是这个原因）。
-          return probe(url, CONFIG.verifyTimeout).then(function (ok) {
+          return probe(url, CONFIG.verifyTimeout, c.target).then(function (ok) {
             if (!ok) throw new Error('探活失败');
             return url;
           });
