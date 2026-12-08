@@ -1,10 +1,10 @@
 name: build
 
-# 每天北京时间 02:30（UTC 18:30）自动重建，产物推到 build 分支。
+# 每 6 小时自动重建一次（UTC 0:30/6:30/12:30/18:30 = 北京 08:30/14:30/20:30/02:30），产物推到 build 分支。
 # 上游 pdone 的健康探测在 01:00 跑，排在它后面刚好用上最新状态。
 on:
   schedule:
-    - cron: '30 18 * * *'
+    - cron: '30 */6 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -54,3 +54,4 @@ jobs:
           echo "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/build/lx-merge.js" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           cat dist/version.json >> $GITHUB_STEP_SUMMARY
+

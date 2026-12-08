@@ -115,7 +115,8 @@ function buildFixture(overrides = {}) {
 }
 
 const ALL_SUBS = ['xinglan', 'xinghai', 'q1010', 'yuningxi', 'qdy', 'changqing',
-  'qingliang', 'feichangdao', 'helloworld', 'suyin', 'huanyin', 'hyw', 'huibq'];
+  'qingliang', 'feichangdao', 'helloworld', 'suyin', 'huanyin', 'hyw', 'huibq',
+  'qixian', 'huibi', 'kulao', 'doubao', 'yuxi', 'xigua'];
 
 (async () => {
   const realPath = path.join(ROOT, 'dist', 'lx-merge.js');

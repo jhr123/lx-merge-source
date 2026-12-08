@@ -49,8 +49,16 @@ const ROSTER = [
     url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/hyw/latest.js' },
   { id: 'huibq',      name: 'Huibq',      file: 'huibq.js',
     url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/huibq/latest.js' },
-  // 已剔除 juhe（聚合API）：初始化失败时把异常抛成 unhandled rejection，
-  // 会污染控制台且在部分运行时直接中断脚本，1KB 的收益不值得这个风险。
+
+  // ---- 以下 7 个来自 lx-ikun-music-sources 的 A 级评测包（V261204）----
+  // 该包路径含中文/emoji，raw 直链不稳定，所以只随仓库走本地文件，不参与每日拉取。
+  // 想更新：用 tools/audit.js 重新拉取并覆盖 sources/ 下对应文件。
+  { id: 'qixian',     name: '栖弦',       file: 'qixian.js',  url: null },
+  { id: 'huibi',      name: '回避聚合',   file: 'huibi.js',   url: null },
+  { id: 'kulao',      name: '裤佬SVIP',   file: 'kulao.js',   url: null },
+  { id: 'doubao',     name: '豆包定制',   file: 'doubao.js',  url: null },
+  { id: 'yuxi',       name: '屿溪终章',   file: 'yuxi.js',    url: null },
+  { id: 'xigua',      name: '西瓜聚合',   file: 'xigua.js',   url: null },
 ];
 
 function arg(name) {
@@ -81,6 +89,11 @@ async function loadHealth(offline) {
 async function getSource(item, offline) {
   const p = path.join(SRC_DIR, item.file);
   const local = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
+  // 没有 url 的条目只走本地（评测包里的源路径不稳定，不适合每次构建去拉）
+  if (!item.url) {
+    if (!local) throw new Error(`${item.id} 声明为本地源，但 ${p} 不存在`);
+    return local;
+  }
   if (offline) {
     if (!local) throw new Error(`${item.id} 本地不存在且指定了 --offline`);
     return local;

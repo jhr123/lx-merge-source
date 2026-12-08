@@ -74,5 +74,5 @@ function report(sandbox) {
       console.log(`  ${p.padEnd(3)} ${n} 个子源`);
     });
   }
+  process.exit(0);
 }
-

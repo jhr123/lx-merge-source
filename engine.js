@@ -66,10 +66,9 @@ var CONFIG = {
   // 降级宽限：高音质档起跑后等多久还没结果，才放低音质档一起抢（毫秒）。
   // 设太小会让「快但只有 128k」的源抢在「慢但能出 flac」的源前面。
   downgradeAfter: 1500,
-  // 在线更新提示：填一个能访问到 version.json 的地址，启动后比对版本，有新版就弹提示。
-  // 例如 'https://raw.githubusercontent.com/你的账号/你的仓库/build/version.json'
+  // 在线更新提示：启动后比对版本，有新版就通过洛雪的 updateAlert 弹一次提示。
   // 留空则关闭。
-  updateUrl: '',
+  updateUrl: 'https://raw.githubusercontent.com/jhr123/lx-merge-source/build/version.json',
   // 打开后会把每个子源的加载情况挂到 globalThis.__lxMergeSubs，方便排查
   debug: false,
 };
@@ -231,17 +230,20 @@ var BUILD_META = {};
   }
 
   // ---------- 健康度 / 冷却 ----------
+  // 注意：必须按「子源 + 平台 + 实际请求的档位」分开计数。
+  // 早期版本只按「子源 + 平台」，导致某个源在 128k 上失败两次后，
+  // 连它的 hires/master 一起被冷却 5 分钟 —— 这正是「低音质全红、高音质反而绿」的原因。
   var health = {};
-  function hkey(si, p) { return si + '|' + p; }
-  function isCooling(si, p) {
-    var h = health[hkey(si, p)];
+  function hkey(si, p, q) { return si + '|' + p + '|' + q; }
+  function isCooling(si, p, q) {
+    var h = health[hkey(si, p, q)];
     return !!(h && h.until > Date.now());
   }
-  function markOk(si, p) {
-    health[hkey(si, p)] = { fails: 0, until: 0 };
+  function markOk(si, p, q) {
+    health[hkey(si, p, q)] = { fails: 0, until: 0 };
   }
-  function markFail(si, p) {
-    var k = hkey(si, p);
+  function markFail(si, p, q) {
+    var k = hkey(si, p, q);
     var h = health[k] || { fails: 0, until: 0 };
     h.fails++;
     if (h.fails >= CONFIG.failThreshold) h.until = Date.now() + CONFIG.cooldownMs;
@@ -305,7 +307,7 @@ var BUILD_META = {};
     }
     if (!all.length) return Promise.reject(new Error('没有可用子源：' + platform));
 
-    var live = all.filter(function (c) { return !isCooling(c.si, platform); });
+    var live = all.filter(function (c) { return !isCooling(c.si, platform, c.target); });
     var cands = (live.length ? live : all).slice();
 
     // 按目标档位从高到低排，同档内保持原顺序（精确匹配优先）
@@ -403,12 +405,12 @@ var BUILD_META = {};
           });
         }).then(function (url) {
           running--;
-          markOk(c.si, platform);
+          markOk(c.si, platform, c.target);
           finish(url);
         }, function (e) {
           running--;
           clearTimeout(timer);
-          markFail(c.si, platform);
+          markFail(c.si, platform, c.target);
           errors.push(sub.id + '/' + c.target + ': ' + ((e && e.message) || e));
           pump();
         });

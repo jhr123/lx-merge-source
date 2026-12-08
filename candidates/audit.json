@@ -1,0 +1,124 @@
+[
+  {
+    "name": "003_[A]栖弦Dev1.1.2蛊_橘子·最后更新·2026-11",
+    "kb": 87.4,
+    "ok": true,
+    "platforms": [
+      "tx",
+      "wy",
+      "kg",
+      "kw",
+      "mg"
+    ],
+    "covered": 4,
+    "maxQ": "master",
+    "handlers": 1
+  },
+  {
+    "name": "005_[A]回避聚合 (HuiBi Aggregate)_0.0.1",
+    "kb": 81.7,
+    "ok": true,
+    "platforms": [
+      "tx",
+      "wy",
+      "kw",
+      "kg",
+      "mg"
+    ],
+    "covered": 4,
+    "maxQ": "master",
+    "handlers": 1
+  },
+  {
+    "name": "006_[A]👖裤佬SVIP音源(二改整合版)_v3.1.0",
+    "kb": 22.1,
+    "ok": true,
+    "platforms": [
+      "wy",
+      "tx",
+      "kw",
+      "kg",
+      "mg"
+    ],
+    "covered": 4,
+    "maxQ": "master",
+    "handlers": 1
+  },
+  {
+    "name": "007_[A]豆包定制[聚合音源]_11.11 接口满编版",
+    "kb": 60.3,
+    "ok": true,
+    "platforms": [
+      "wy",
+      "tx",
+      "kw",
+      "kg",
+      "mg"
+    ],
+    "covered": 4,
+    "maxQ": "flac",
+    "handlers": 1
+  },
+  {
+    "name": "008_[A]墨澜聚合音源_2.3.6",
+    "kb": 569.9,
+    "ok": true,
+    "platforms": [
+      "tx",
+      "wy",
+      "kw",
+      "kg",
+      "mg",
+      "qs"
+    ],
+    "covered": 4,
+    "maxQ": "master",
+    "handlers": 1
+  },
+  {
+    "name": "009_[A]𝖧౿ᥣᥣ𝗈 Ԝ𝗈𝗋ᥣᑯ_261107",
+    "kb": 105.4,
+    "ok": true,
+    "platforms": [
+      "kw",
+      "kg",
+      "tx",
+      "wy",
+      "mg",
+      "qs",
+      "local"
+    ],
+    "covered": 4,
+    "maxQ": "master",
+    "handlers": 1
+  },
+  {
+    "name": "010_[A]屿溪-终章（修复版）_0.1.0",
+    "kb": 13,
+    "ok": true,
+    "platforms": [
+      "wy",
+      "tx",
+      "kg",
+      "kw"
+    ],
+    "covered": 4,
+    "maxQ": "master",
+    "handlers": 1
+  },
+  {
+    "name": "012_[A]西瓜聚合源_v1.40",
+    "kb": 41.8,
+    "ok": true,
+    "platforms": [
+      "wy",
+      "tx",
+      "kw",
+      "kg",
+      "mg"
+    ],
+    "covered": 4,
+    "maxQ": "flac24bit",
+    "handlers": 1
+  }
+]
