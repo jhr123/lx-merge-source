@@ -1,0 +1,81 @@
+{
+  "version": "1.1.45",
+  "builtAt": "2026-12-08 11:05:02Z",
+  "sizeKB": 593.7,
+  "sources": [
+    {
+      "id": "xinglan",
+      "name": "星澜聚合",
+      "kb": 74.2
+    },
+    {
+      "id": "jiexiang",
+      "name": "杰翔聚合",
+      "kb": 91.5
+    },
+    {
+      "id": "xinghai",
+      "name": "星海音乐源",
+      "kb": 25.3
+    },
+    {
+      "id": "qdy",
+      "name": "QDY音源",
+      "kb": 31.2
+    },
+    {
+      "id": "helloworld",
+      "name": "HelloWorld",
+      "kb": 21.5
+    },
+    {
+      "id": "huanyin",
+      "name": "幻音音源",
+      "kb": 7.4
+    },
+    {
+      "id": "hyw",
+      "name": "HYWmusic",
+      "kb": 12.1
+    },
+    {
+      "id": "huibi",
+      "name": "回避聚合",
+      "kb": 83.2
+    },
+    {
+      "id": "doubao",
+      "name": "豆包定制",
+      "kb": 61.6
+    },
+    {
+      "id": "duopingtai",
+      "name": "多平台聚合",
+      "kb": 6.4
+    },
+    {
+      "id": "hyw2",
+      "name": "HYW 0.50",
+      "kb": 7.6
+    },
+    {
+      "id": "kxh",
+      "name": "K×H",
+      "kb": 68.4
+    },
+    {
+      "id": "qixian",
+      "name": "栖弦",
+      "kb": 89.2
+    }
+  ],
+  "healthUpdatedAt": null,
+  "updateUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
+  "stableUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
+  "rawUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
+  "versionedUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/v1.1.45/lx-merge.js",
+  "purgeUrls": [
+    "https://purge.jsdelivr.net/gh/jhr123/lx-merge-source@build/lx-merge.js",
+    "https://purge.jsdelivr.net/gh/jhr123/lx-merge-source@build/version.json"
+  ]
+}

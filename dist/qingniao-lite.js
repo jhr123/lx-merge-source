@@ -1,7 +1,7 @@
 /*!
- * @name 青鸟精简 v1.1.43
+ * @name 青鸟精简 v1.1.45
  * @description 65 个公开洛雪音源合一，按音质分档抢链、实测优先级调度、失败自动换源；QQ/网易/酷狗/酷我/咪咕 全平台
- * @version 1.1.43
+ * @version 1.1.45
  * @author lx-merge builder
  * @license MIT
  *
@@ -87,7 +87,7 @@ var CONFIG = {
 };
 
 // 由 build.js 自动写入：版本号、构建时间、本次打包的子源
-var BUILD_META = {"version":"1.1.43","builtAt":"2026-12-08 11:02:01Z","sources":["xinglan","jiexiang","xinghai","qdy","helloworld","huanyin","hyw","huibi","doubao","duopingtai","hyw2","kxh","qixian"]};
+var BUILD_META = {"version":"1.1.45","builtAt":"2026-12-08 11:05:02Z","sources":["xinglan","jiexiang","xinghai","qdy","helloworld","huanyin","hyw","huibi","doubao","duopingtai","hyw2","kxh","qixian"]};
 
 var SOURCES = [
   {

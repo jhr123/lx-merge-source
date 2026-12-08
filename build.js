@@ -323,7 +323,7 @@ async function nextVersion(offline) {
     `https://purge.jsdelivr.net/gh/${repoSlug}@build/lx-merge.js`,
     `https://purge.jsdelivr.net/gh/${repoSlug}@build/version.json`,
   ];
-  fs.writeFileSync(path.join(DIST_DIR, isPrivate ? 'qingniao-private.version.json' : 'version.json'), JSON.stringify(manifest, null, 2), 'utf8');
+  fs.writeFileSync(path.join(DIST_DIR, isPrivate ? 'qingniao-private.version.json' : isLite ? 'qingniao-lite.version.json' : 'version.json'), JSON.stringify(manifest, null, 2), 'utf8');
 
   // ---------- 汇报 ----------
   console.log('');
