@@ -126,14 +126,41 @@ async function getSource(item, offline) {
 }
 
 /**
- * 版本号：1.1.YYYYMMDD.HHmmss（北京时间，精确到秒）
- * 精确到秒是必须的——否则同一天多次构建版本号一样，
- * 播放器里的版本比对永远返回「没有新版」，就是之前看不到更新的原因。
+ * 版本号：语义化 x.y.z，每次构建 patch 自动 +1。
+ * 以上一次发布的 version.json 为基准（先读远端 build 分支，读不到再用本地），
+ * 这样本地构建和 CI 构建都能单调递增，播放器的版本比对才认得出来。
  */
-function buildVersion() {
-  const p = (n) => String(n).padStart(2, '0');
-  const bj = new Date(Date.now() + 8 * 3600 * 1000);
-  return `1.1.${bj.getUTCFullYear()}${p(bj.getUTCMonth() + 1)}${p(bj.getUTCDate())}.${p(bj.getUTCHours())}${p(bj.getUTCMinutes())}${p(bj.getUTCSeconds())}`;
+const RAW_VERSION_URL = 'https://raw.githubusercontent.com/jhr123/lx-merge-source/build/version.json';
+
+async function nextVersion(offline) {
+  const cands = [];
+  if (!offline) {
+    try {
+      const r = await fetch(RAW_VERSION_URL + '?t=' + Date.now(), {
+        headers: { 'user-agent': 'lx-merge-build' },
+      });
+      if (r.ok) cands.push((await r.json()).version);
+    } catch (e) { /* 忽略 */ }
+  }
+  try {
+    const p = path.join(DIST_DIR, 'version.json');
+    if (fs.existsSync(p)) cands.push(JSON.parse(fs.readFileSync(p, 'utf8')).version);
+  } catch (e) { /* 忽略 */ }
+
+  // 取远端和本地里「更大的那个」再 +1，避免本地连推两次撞号
+  let best = null;
+  for (const v of cands) {
+    const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v || '');
+    if (!m) continue;
+    const patch = Number(m[3]);
+    if (patch >= 1000) continue; // 旧的长日期版本号，忽略
+    const n = [Number(m[1]), Number(m[2]), patch];
+    if (!best || n[0] > best[0] ||
+        (n[0] === best[0] && n[1] > best[1]) ||
+        (n[0] === best[0] && n[1] === best[1] && n[2] > best[2])) best = n;
+  }
+  if (!best) return '1.1.1';
+  return `${best[0]}.${best[1]}.${best[2] + 1}`;
 }
 
 (async () => {
@@ -191,7 +218,7 @@ function buildVersion() {
   const engine = fs.readFileSync(path.join(ROOT, 'engine.js'), 'utf8');
   if (!engine.includes('/*__SOURCES__*/')) throw new Error('engine.js 里找不到 /*__SOURCES__*/ 占位符');
 
-  const version = buildVersion();
+  const version = await nextVersion(offline);
   const builtAt = new Date().toISOString().replace('T', ' ').slice(0, 19) + 'Z';
 
   // 把版本号和子源名册注入引擎头部
