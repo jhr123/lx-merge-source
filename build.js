@@ -112,8 +112,20 @@ const ROSTER = [
   { id: 'fish2',       name: 'fish解密版',    file: 'fish2.js',       url: null },
   { id: 'juhe5',       name: '聚合v5融合',    file: 'juhe5.js',       url: null },
   { id: 'quandou',     name: '全豆要',        file: 'quandou.js',     url: null },
+
+  // 这两个源原本内嵌第三方卡密。公开版用「脱敏版」(sources/ 下，密钥已置空)，
+  // 私享版 (--private) 才用 sources-private/ 里的原版。
+  { id: 'qixian',      name: '栖弦',          file: 'qixian.js',      url: null },
+  { id: 'changqing2',  name: '长青核心',      file: 'changqing2.js',  url: null },
 ];
 
+
+
+// 私享源：只进本地私享版，永不进公开仓库（含本人正版卡密，已替换第三方 key）
+const PRIVATE = [
+  { id: 'qixian',     name: '栖弦',     file: 'qixian.js',     url: null, dir: 'sources-private' },
+  { id: 'changqing2', name: '长青核心', file: 'changqing2.js', url: null, dir: 'sources-private' },
+];
 function arg(name) {
   const i = process.argv.indexOf(name);
   return i >= 0 ? process.argv[i + 1] : null;
@@ -140,7 +152,8 @@ async function loadHealth(offline) {
 }
 
 async function getSource(item, offline) {
-  const p = path.join(SRC_DIR, item.file);
+  const dir = item.dir ? path.join(ROOT, item.dir) : SRC_DIR;
+  const p = path.join(dir, item.file);
   const local = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
   // 没有 url 的条目只走本地（评测包里的源路径不稳定，不适合每次构建去拉）
   if (!item.url) {
@@ -207,8 +220,14 @@ async function nextVersion(offline) {
   const noFetch = has('--no-fetch');
   const includeAll = has('--all');
   const only = arg('--only');
+  const isPrivate = has('--private');
 
-  let picked = only ? ROSTER.filter(s => only.split(',').includes(s.id)) : ROSTER.slice();
+  // 默认用脱敏版（sources/）；--private 时这两个改用 sources-private/ 的原版（含卡密）
+  const PRIV_IDS = { qixian: 1, changqing2: 1 };
+  let base = ROSTER.map(s =>
+    (isPrivate && PRIV_IDS[s.id]) ? Object.assign({}, s, { dir: 'sources-private' }) : s
+  );
+  let picked = only ? base.filter(s => only.split(',').includes(s.id)) : base.slice();
   if (!picked.length) throw new Error('--only 没有匹配到任何子源');
 
   fs.mkdirSync(DIST_DIR, { recursive: true });
@@ -268,9 +287,10 @@ async function nextVersion(offline) {
     })};`);
 
   const payload = 'var SOURCES = [\n' + blocks.join(',\n') + '\n];';
-  const out = withMeta.replace('/*__SOURCES__*/', () => payload);
+  let out = withMeta.replace('/*__SOURCES__*/', () => payload);
+  if (isPrivate) out = out.replace('@name 青鸟 v', '@name 青鸟私享 v');
 
-  const distPath = path.join(DIST_DIR, 'lx-merge.js');
+  const distPath = path.join(DIST_DIR, isPrivate ? 'qingniao-private.js' : 'lx-merge.js');
   fs.writeFileSync(distPath, out, 'utf8');
 
   // ---------- 版本清单（在线更新提示用） ----------
@@ -297,7 +317,7 @@ async function nextVersion(offline) {
     `https://purge.jsdelivr.net/gh/${repoSlug}@build/lx-merge.js`,
     `https://purge.jsdelivr.net/gh/${repoSlug}@build/version.json`,
   ];
-  fs.writeFileSync(path.join(DIST_DIR, 'version.json'), JSON.stringify(manifest, null, 2), 'utf8');
+  fs.writeFileSync(path.join(DIST_DIR, isPrivate ? 'qingniao-private.version.json' : 'version.json'), JSON.stringify(manifest, null, 2), 'utf8');
 
   // ---------- 汇报 ----------
   console.log('');

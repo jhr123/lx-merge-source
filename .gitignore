@@ -12,3 +12,11 @@ candidates2/
 
 candidates3/
 
+
+sources-private/
+dist/qingniao-private*
+
+tools/_bench-bundle.js
+test/diagnose-bundle.js
+test/fixture*.js
+test/ck-*.js
