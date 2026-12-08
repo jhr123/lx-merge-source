@@ -243,9 +243,14 @@ async function nextVersion(offline) {
     healthUpdatedAt: health ? health.updatedAt : null,
   };
   // 产物地址：CI 里用仓库变量拼，本地构建则用固定仓库地址。
-  // 必须始终写进清单，否则引擎弹「有新版本」时没有可点的下载地址。
   const repoSlug = process.env.GITHUB_REPOSITORY || 'jhr123/lx-merge-source';
-  manifest.updateUrl = `https://raw.githubusercontent.com/${repoSlug}/build/lx-merge.js`;
+  const rawBase = `https://raw.githubusercontent.com/${repoSlug}/build`;
+  // 固定地址（和其他音源一致）。raw 的 CDN 缓存只有几分钟，
+  // 推完等一会儿再导入即可，不需要换路径。
+  manifest.updateUrl = `${rawBase}/lx-merge.js`;
+  manifest.stableUrl = `${rawBase}/lx-merge.js`;
+  // 额外产出一个版本化地址，CDN 已缓存时可临时用它强制拿最新
+  manifest.versionedUrl = `${rawBase}/v${version}/lx-merge.js`;
   fs.writeFileSync(path.join(DIST_DIR, 'version.json'), JSON.stringify(manifest, null, 2), 'utf8');
 
   // ---------- 汇报 ----------

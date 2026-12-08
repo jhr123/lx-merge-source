@@ -31,8 +31,11 @@ jobs:
       - name: 发布到 build 分支
         run: |
           set -e
-          mkdir -p /tmp/out
+          VERSION=$(node -p "require('./dist/version.json').version")
+          echo "构建版本：$VERSION"
+          mkdir -p /tmp/out/v$VERSION
           cp dist/lx-merge.js dist/version.json /tmp/out/
+          cp dist/lx-merge.js dist/version.json /tmp/out/v$VERSION/
 
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -41,16 +44,22 @@ jobs:
           git checkout --orphan build-new
           git rm -rf . --quiet || true
           cp /tmp/out/lx-merge.js /tmp/out/version.json .
-          git add lx-merge.js version.json
-          git commit -m "build: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          cp -r /tmp/out/v$VERSION .
+          git add lx-merge.js version.json v$VERSION
+          git commit -m "build: $VERSION @ $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           git branch -D build 2>/dev/null || true
           git branch -m build
           git push -f origin build
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
 
       - name: 输出导入链接
         run: |
-          echo "### 洛雪在线导入链接" >> $GITHUB_STEP_SUMMARY
+          echo "### 洛雪导入链接（版本 $VERSION）" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
+          echo "推荐（免缓存，导入这个）:" >> $GITHUB_STEP_SUMMARY
+          echo "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/build/v${VERSION}/lx-merge.js" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "稳定地址（可能被 CDN 缓存几分钟）:" >> $GITHUB_STEP_SUMMARY
           echo "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/build/lx-merge.js" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           cat dist/version.json >> $GITHUB_STEP_SUMMARY

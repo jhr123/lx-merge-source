@@ -1,7 +1,7 @@
 /*!
- * @name 四平台 Hi-Res 合并音源 v1.1.5
+ * @name 四平台 Hi-Res 合并音源 v1.1.9
  * @description 31 个公开洛雪音源打包合一，按音质分档起跑、失败自动换源；QQ/网易/酷狗/酷我/咪咕 全平台
- * @version 1.1.5
+ * @version 1.1.9
  * @author lx-merge builder
  * @license MIT
  *
@@ -75,7 +75,7 @@ var CONFIG = {
 };
 
 // 由 build.js 自动写入：版本号、构建时间、本次打包的子源
-var BUILD_META = {"version":"1.1.5","builtAt":"2026-12-08 07:39:17Z","sources":["xinglan","jiexiang","xinghai","q1010","yuningxi","qdy","changqing","qingliang","feichangdao","helloworld","suyin","huanyin","hyw","huibq","qixian","huibi","kulao","doubao","yuxi","xigua","anne","nya","wuming","zhizun","monster","zicheng","ikunhk","feimao","nianxin","aya","wending"]};
+var BUILD_META = {"version":"1.1.9","builtAt":"2026-12-08 07:44:11Z","sources":["xinglan","jiexiang","xinghai","q1010","yuningxi","qdy","changqing","qingliang","feichangdao","helloworld","suyin","huanyin","hyw","huibq","qixian","huibi","kulao","doubao","yuxi","xigua","anne","nya","wuming","zhizun","monster","zicheng","ikunhk","feimao","nianxin","aya","wending"]};
 
 var SOURCES = [
   {
