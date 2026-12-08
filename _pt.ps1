@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Continue'
 $src = @'
 using System;
 using System.Runtime.InteropServices;
-public class CredMan {
+public class CredMan2 {
   [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
   public struct CREDENTIAL {
     public UInt32 Flags;
@@ -37,26 +37,17 @@ Add-Type -TypeDefinition $src -Language CSharp
 
 $cred = $null
 foreach ($t in @('git:https://github.com', 'LegacyGeneric:target=git:https://github.com')) {
-  $cred = [CredMan]::Get($t)
+  $cred = [CredMan2]::Get($t)
   if ($cred) { break }
 }
 if (-not $cred) { Write-Host "NO_CRED"; exit 1 }
 
-$env:LUX = $cred[0]
-$env:LXP = $cred[1]
-$askpass = Join-Path $env:TEMP 'gask.cmd'
-@'
-@echo off
-if "%1"=="Username" ( echo %LUX% ) else ( echo %LXP% )
-'@ | Set-Content $askpass -Encoding ASCII
-
-$env:GIT_ASKPASS = $askpass
-$env:GIT_TERMINAL_PROMPT = '0'
-$g = 'git -c http.sslBackend=openssl -c credential.helper= -c core.askPass=' + $askpass
+$pair = ($cred[0] + ':' + $cred[1])
+$b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($pair))
 
 foreach ($br in @('main', 'build')) {
-  $out = cmd /c "$g push --force origin $br 2>&1"
+  $out = cmd /c "git -c http.sslBackend=openssl -c credential.helper= -c http.extraheader=""AUTHORIZATION: basic $b64"" push --force origin $br 2>&1"
   Write-Host "$br  exit=$LASTEXITCODE"
   if ($LASTEXITCODE -ne 0) { Write-Host ($out | Out-String) }
 }
-Write-Host "PUSH_OK"
+Write-Host "PUSH_DONE"
