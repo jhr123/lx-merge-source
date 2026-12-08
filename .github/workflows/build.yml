@@ -52,14 +52,23 @@ jobs:
           git push -f origin build
           echo "VERSION=$VERSION" >> $GITHUB_ENV
 
+      - name: 清除 jsDelivr 缓存
+        run: |
+          set +e
+          for f in lx-merge.js version.json; do
+            echo "purge $f"
+            curl -sS "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@build/$f" || true
+            echo
+          done
+
       - name: 输出导入链接
         run: |
           echo "### 洛雪导入链接（版本 $VERSION）" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
-          echo "推荐（免缓存，导入这个）:" >> $GITHUB_STEP_SUMMARY
-          echo "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/build/v${VERSION}/lx-merge.js" >> $GITHUB_STEP_SUMMARY
+          echo "推荐（固定地址，发版已自动清缓存）:" >> $GITHUB_STEP_SUMMARY
+          echo "https://cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}@build/lx-merge.js" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "稳定地址（可能被 CDN 缓存几分钟）:" >> $GITHUB_STEP_SUMMARY
+          echo "国内备用（raw，缓存约 5 分钟自然过期）:" >> $GITHUB_STEP_SUMMARY
           echo "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/build/lx-merge.js" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           cat dist/version.json >> $GITHUB_STEP_SUMMARY

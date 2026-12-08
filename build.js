@@ -245,12 +245,18 @@ async function nextVersion(offline) {
   // 产物地址：CI 里用仓库变量拼，本地构建则用固定仓库地址。
   const repoSlug = process.env.GITHUB_REPOSITORY || 'jhr123/lx-merge-source';
   const rawBase = `https://raw.githubusercontent.com/${repoSlug}/build`;
-  // 固定地址（和其他音源一致）。raw 的 CDN 缓存只有几分钟，
-  // 推完等一会儿再导入即可，不需要换路径。
-  manifest.updateUrl = `${rawBase}/lx-merge.js`;
-  manifest.stableUrl = `${rawBase}/lx-merge.js`;
-  // 额外产出一个版本化地址，CDN 已缓存时可临时用它强制拿最新
+  const jsdBase = `https://cdn.jsdelivr.net/gh/${repoSlug}@build`;
+  // 主推 jsDelivr：固定地址，且每次发版可调 purge API 主动清缓存。
+  // raw 作为国内备用地址（它的缓存没有清除接口，只能等几分钟自然过期）。
+  manifest.updateUrl = `${jsdBase}/lx-merge.js`;
+  manifest.stableUrl = `${jsdBase}/lx-merge.js`;
+  manifest.rawUrl = `${rawBase}/lx-merge.js`;
+  // 额外产出一个版本化地址，两条 CDN 都缓存时可用它强制拿最新
   manifest.versionedUrl = `${rawBase}/v${version}/lx-merge.js`;
+  manifest.purgeUrls = [
+    `https://purge.jsdelivr.net/gh/${repoSlug}@build/lx-merge.js`,
+    `https://purge.jsdelivr.net/gh/${repoSlug}@build/version.json`,
+  ];
   fs.writeFileSync(path.join(DIST_DIR, 'version.json'), JSON.stringify(manifest, null, 2), 'utf8');
 
   // ---------- 汇报 ----------
