@@ -102,6 +102,18 @@ const ROSTER = [
   // guoyue2010/lxmusic- V260907 里唯一两个「新后端」的源（其余都是已有源的同族马甲）
   { id: 'gdstudio',    name: 'gdstudio',      file: 'gdstudio.js',    url: null },
   { id: 'shouji2',     name: '收集聚合',      file: 'shouji2.js',     url: null },
+
+  // ikun B 级里「族系去重」后剩下的 12 个新后端
+  { id: 'hyw2',        name: 'HYW 0.50',      file: 'hyw2.js',        url: null },
+  { id: 'jinji',       name: '紧急聚合',      file: 'jinji.js',       url: null },
+  { id: 'mystery',     name: 'mystery',       file: 'mystery.js',     url: null },
+  { id: 'kxh',         name: 'K×H',           file: 'kxh.js',         url: null },
+  { id: 'luoxue',      name: '洛雪音乐源',    file: 'luoxue.js',      url: null },
+  { id: 'hei',         name: 'Hei Music',     file: 'hei.js',         url: null },
+  { id: 'duli',        name: '独家音源',      file: 'duli.js',        url: null },
+  { id: 'fish2',       name: 'fish解密版',    file: 'fish2.js',       url: null },
+  { id: 'juhe5',       name: '聚合v5融合',    file: 'juhe5.js',       url: null },
+  { id: 'quandou',     name: '全豆要',        file: 'quandou.js',     url: null },
 ];
 
 function arg(name) {

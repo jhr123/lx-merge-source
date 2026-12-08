@@ -1,7 +1,7 @@
 {
-  "version": "1.1.16",
-  "builtAt": "2026-12-08 08:14:30Z",
-  "sizeKB": 1077.6,
+  "version": "1.1.19",
+  "builtAt": "2026-12-08 08:17:58Z",
+  "sizeKB": 1303.4,
   "sources": [
     {
       "id": "xinglan",
@@ -271,19 +271,69 @@
     {
       "id": "gdstudio",
       "name": "gdstudio",
-      "kb": 8.5
+      "kb": 8.8
     },
     {
       "id": "shouji2",
       "name": "收集聚合",
       "kb": 2.9
+    },
+    {
+      "id": "hyw2",
+      "name": "HYW 0.50",
+      "kb": 7.4
+    },
+    {
+      "id": "jinji",
+      "name": "紧急聚合",
+      "kb": 19.9
+    },
+    {
+      "id": "mystery",
+      "name": "mystery",
+      "kb": 45.8
+    },
+    {
+      "id": "kxh",
+      "name": "K×H",
+      "kb": 66.7
+    },
+    {
+      "id": "luoxue",
+      "name": "洛雪音乐源",
+      "kb": 5
+    },
+    {
+      "id": "hei",
+      "name": "Hei Music",
+      "kb": 10
+    },
+    {
+      "id": "duli",
+      "name": "独家音源",
+      "kb": 11.8
+    },
+    {
+      "id": "fish2",
+      "name": "fish解密版",
+      "kb": 19.7
+    },
+    {
+      "id": "juhe5",
+      "name": "聚合v5融合",
+      "kb": 20.9
+    },
+    {
+      "id": "quandou",
+      "name": "全豆要",
+      "kb": 17.3
     }
   ],
   "healthUpdatedAt": null,
   "updateUrl": "https://cdn.jsdelivr.net/gh/jhr123/lx-merge-source@build/lx-merge.js",
   "stableUrl": "https://cdn.jsdelivr.net/gh/jhr123/lx-merge-source@build/lx-merge.js",
   "rawUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
-  "versionedUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/v1.1.16/lx-merge.js",
+  "versionedUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/v1.1.19/lx-merge.js",
   "purgeUrls": [
     "https://purge.jsdelivr.net/gh/jhr123/lx-merge-source@build/lx-merge.js",
     "https://purge.jsdelivr.net/gh/jhr123/lx-merge-source@build/version.json"
