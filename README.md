@@ -82,17 +82,35 @@ cookie 取法：浏览器登录对应平台 → F12 → Application → Cookies�
 
 ### 方案 2：挂到 GitHub，永远在线最新（推荐长期用）
 
-1. 把整个 `lx-merge` 目录推到自己的 GitHub 仓库
-2. 仓库里已经带好 `.github/workflows/build.yml`，每天北京时间 02:30 自动构建，
-   把产物推到 `build` 分支
-3. 洛雪里用**在线导入**，粘这条：
+一条命令搞定：
+
+```powershell
+.\publish.ps1
+```
+
+脚本会：检查仓库是否存在（不存在就打开创建页让你点一下 Public）→ 推 `main`（源码 + CI）→
+推 `build`（洛雪用的产物）→ 打印导入链接。
+
+推完之后：
+
+- 仓库里已带 `.github/workflows/build.yml`，每天北京时间 02:30 自动构建并更新 `build` 分支
+- 洛雪里用**在线导入**，粘这条：
 
 ```
-https://raw.githubusercontent.com/<你的账号>/<仓库名>/build/lx-merge.js
+https://raw.githubusercontent.com/jhr123/lx-merge/build/lx-merge.js
+```
+
+国内访问 raw 不畅时加加速前缀：
+
+```
+https://gh-proxy.org/raw.githubusercontent.com/jhr123/lx-merge/build/lx-merge.js
 ```
 
 以后**不用再管**，上游更新 → CI 自动重建 → 你下次播放拿到的就是新版。
 （想立刻生效就在洛雪里重新导入一次那条链接。）
+
+> 私密仓库不行：`raw.githubusercontent.com` 对私密仓库需要鉴权，洛雪拉不到，
+> 只能下载 `dist/lx-merge.js` 后走本地导入。
 
 ### 方案 3：版本变更提示
 
