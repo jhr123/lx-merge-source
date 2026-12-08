@@ -42,6 +42,10 @@ var CONFIG = {
   // 拿到直链后是否发一次 Range 请求探活（能过滤死链和试听片段，但多一次请求）
   verify: true,
   verifyTimeout: 3000,
+  // 音质校验：探活时若能从响应头拿到确切文件大小、且知道歌曲时长，
+  // 就换算实际码率，低于该档位下限的判为「低音质文件冒充高档」并换下一个源。
+  // 拿不到大小时一律放行，不会误杀。关掉它就退回「只要有 200 就算过」。
+  checkQuality: true,
   // 子源连续失败几次进入冷却
   failThreshold: 2,
   // 冷却时长（毫秒）
@@ -72,14 +76,13 @@ var CONFIG = {
   // 允许降级：请求 hires 但没人能出 hires 时，退而求其次给 flac/320k。
   // 想「宁可失败也不要低音质」就改成 false。
   allowDowngrade: true,
-  // 降级宽限：高音质档起跑后等多久还没结果，才放低音质档一起抢（毫秒）。
-  // 设太小会让「快但只有 128k」的源抢在「慢但能出 flac」的源前面。
-  downgradeAfter: 900,
+  // 高档位「预热」间隔：高档跑满这么久还没结果，才把下一档也起起来。
+  // 注意：被预热的低档结果只暂存、不抢答，必须等更高档全部确认失败才会被采用。
+  // 所以这个值调大只是让低档更晚开始跑（更省请求），不会让低档抢先返回。
+  downgradeAfter: 2500,
   // 在线更新提示：启动后比对版本，有新版就通过洛雪的 updateAlert 弹一次提示。
   // 留空则关闭。
   updateUrl: 'https://raw.githubusercontent.com/jhr123/lx-merge-source/build/version.json',
-  // 试听片段过滤：估算时长低于这么多秒就判为不可用（很多源拿不到正片会给 30~60 秒片段）
-  minSeconds: 60,
   // 音质兜底：请求的档位所有源都失败时，自动退到相邻档位再试（128k↔320k↔flac）
   qualityFallback: false,
   // 打开后会把每个子源的加载情况挂到 globalThis.__lxMergeSubs，方便排查
@@ -190,13 +193,51 @@ var BUILD_META = {};
     for (var i = 0; i < ps.length; i++) {
       var mm = merged[ps[i]];
       mm.qualitys.sort(byRankAsc);
-      var cap = CONFIG.maxQuality[ps[i]];
+      var cap = CONFIG.maxQuality[ps[i]] || PLATFORM_CEILING[ps[i]];
       if (cap) {
         mm.qualitys = mm.qualitys.filter(function (q) { return rank(q) <= rank(cap); });
+      }
+      // 屏蔽实测名不副实的中间档位
+      var blocked = BLOCKED_TIERS[ps[i]];
+      if (blocked && blocked.length) {
+        mm.qualitys = mm.qualitys.filter(function (q) { return blocked.indexOf(q) < 0; });
       }
       if (!mm.qualitys.length) delete merged[ps[i]];
     }
   }
+
+  // ---------- 平台真实上限 ----------
+  // 子源经常「声明了 master/hires 但实际给的是 flac」。
+  // 全部照声明报给用户，就会出现「请求母带 → 逐档降级全试一遍 → 等十几秒 → 还是 flac」。
+  // 这里按实测把每个平台真正能出的最高档位定死，注册时只报到这个档位，
+  // 用户要更高档时直接如实报不支持，而不是让他干等。
+  //
+  // 实测依据（《光年之外》235s，2026-12，5 平台 × 全部声明档位）：
+  //
+  //   档位        真实码率           说明
+  //   128k        96kbps            实际是 96k 码率的 mp3，各家一致
+  //   192k        96kbps  ✗         所有平台都拿 96kbps → 虚构档位
+  //   320k        313kbps           ✓ 真实
+  //   flac        859kbps           ✓ 真实（部分平台能到 1842kbps）
+  //   flac24bit   859kbps           ✓ 与 flac 同文件，但不算错（24bit 本身就是 flac 容器）
+  //   hires       859kbps  ✗         所有平台都是 flac 冒充 → 虚构档位
+  //   atmos       847~2867kbps      ✓ 真实
+  //   atmos_plus  859~2867kbps      部分平台冒充（酷我 859kbps）
+  //   master      4923~6216kbps     ✓ 真实母带
+  //
+  // 结论：192k 和 hires 是全网虚构档位，保留它们只会让用户选中后拿到名不副实的文件。
+  // 屏蔽后用户能选的每一档都名副其实，这比「列表更长」重要。
+  var PLATFORM_CEILING = {
+    mg: 'flac',   // 咪咕实测最高只有 flac 860kbps，无母带/24bit 真源
+  };
+  // 全网虚构档位：子源声明了，但实测拿到的都是低一档文件
+  var BLOCKED_TIERS = {
+    tx: ['192k', 'hires'],
+    wy: ['192k', 'hires'],
+    kg: ['192k', 'hires', 'atmos_plus'],   // 酷狗 atmos_plus 实测 847kbps（=flac）
+    kw: ['192k', 'hires', 'atmos_plus'],   // 酷我 atmos_plus 实测 859kbps（=flac）
+    mg: ['192k'],
+  };
 
   // ---------- 候选排序 ----------
   function pickBest(decl, want) {
@@ -284,10 +325,24 @@ var BUILD_META = {};
   function ckey(p, info, q) { return p + '|' + songKey(info) + '|' + q; }
 
   // ---------- 直链探活 ----------
-  // 各档位「可接受的最小实际码率」（字节/秒）。低于它说明是降级文件在冒充高档。
+  // 各档位「可接受的最小实际码率」（字节/秒）。
+  // 用途：拦「低音质文件冒充高档位」。门槛取「该档位真实现场的下限」，
+  // 不能太松（859kbps 的 flac 会冒充 master），也不能太紧（会误杀正常文件）。
+  //
+  // 参照实测（《光年之外》235s）：
+  //   128k   ≈ 169kbps = 21KB/s     320k  ≈ 313kbps = 39KB/s
+  //   flac   ≈ 859kbps = 107KB/s    master ≈ 5257kbps = 658KB/s
+  // 所以 master 的门槛必须显著高于 flac，否则「flac 冒充 master」拦不住。
   var MIN_BPS = {
-    '128k': 12000, '192k': 18000, '320k': 30000, flac: 60000,
-    flac24bit: 90000, hires: 90000, atmos: 90000, atmos_plus: 90000, master: 90000,
+    '128k': 12000,       // 96kbps
+    '192k': 18000,       // 144kbps
+    '320k': 32000,       // 256kbps
+    flac: 60000,         // 480kbps
+    flac24bit: 90000,    // 720kbps
+    hires: 110000,       // 880kbps
+    atmos: 90000,        // 720kbps
+    atmos_plus: 110000,  // 880kbps
+    master: 250000,      // 2000kbps —— 真母带实测 5257kbps，flac 只有 859kbps，以此区分
   };
   function durationSecOf(info) {
     if (!info) return 0;
@@ -302,27 +357,33 @@ var BUILD_META = {};
     var n = Number(v);
     return n > 0 ? n : 0;
   }
-  // 各音质的大致码率（字节/秒），用来把「文件总大小」换算成时长
-  var BYTES_PER_SEC = {
-    '128k': 16000, '192k': 24000, '320k': 40000, flac: 110000,
-    flac24bit: 160000, hires: 160000, atmos: 160000, atmos_plus: 160000, master: 160000,
-  };
-  function totalBytesFromHeaders(h) {
+  // 从响应头取「文件总大小」。
+  // 关键：必须区分状态码！
+  //   206 Partial Content → content-length 只是这次 Range 的长度（可能就 2 字节），
+  //                          只有 content-range 的 "bytes 0-1/158127856" 里的总数才可信；
+  //   200 OK              → content-length 就是完整文件大小。
+  // 早期版本不判状态码、优先读 content-length，导致酷狗的代理链接
+  // （Range 返回 206，content-length=2）被算成 2 字节，音质校验直接失效。
+  function totalBytesFromHeaders(h, statusCode) {
     if (!h) return 0;
     var cr = h['content-range'] || h['Content-Range'];
     if (cr) { var m = /\/(\d+)\s*$/.exec(cr); if (m) return Number(m[1]); }
+    // 206 但没有 content-range：总数未知，绝不能拿 content-length 当总大小
+    if (statusCode === 206) return 0;
     var cl = h['content-length'] || h['Content-Length'];
     if (cl) return Number(cl);
     return 0;
   }
 
+  // 返回 { ok, bps, reason }：ok=链接是否可用，bps=按文件总大小换算的实际码率（字节/秒，0 表示未知）
   function probe(url, timeout, quality, durationSec) {
     return new Promise(function (resolve) {
       var done = false;
+      var headTried = false;
       var timer = setTimeout(function () {
         if (done) return;
         done = true;
-        resolve(true); // 超时视为可用：CDN 慢不代表链接死，宁可放行也别误杀
+        resolve({ ok: true, bps: 0 }); // 超时视为可用：CDN 慢不代表链接死，宁可放行也别误杀
       }, timeout);
       try {
         request(url, {
@@ -333,32 +394,80 @@ var BUILD_META = {};
           if (done) return;
           done = true;
           clearTimeout(timer);
-          if (err) return resolve(true); // 网络异常无法判定，放行
+          if (err) return resolve({ ok: true, bps: 0 }); // 网络异常无法判定，放行
           var code = (res && res.statusCode) || 0;
-          if (code >= 400) return resolve(false);
+          if (code >= 400) return resolve({ ok: false, bps: 0, reason: 'HTTP ' + code });
+          var hdr = (res && res.headers) || {};
+          var ctype = String(hdr['content-type'] || hdr['Content-Type'] || '').toLowerCase();
+          // 明确是网页/JSON 的，直接判死。
+          // 有些中转代理会返回「最新视频 / 夸克APP」这类广告页冒充音频，必须拦掉。
+          if (/text\/html|application\/json|text\/plain/.test(ctype)) {
+            return resolve({ ok: false, bps: 0, reason: '返回 ' + ctype + '（不是音频）' });
+          }
           var body = res && res.body;
           if (typeof body === 'string') {
             var head = body.slice(0, 64);
-            if (/^\s*</.test(head)) return resolve(false);   // HTML 错误页
-            if (/^\s*\{/.test(head)) return resolve(false);  // JSON 错误
+            if (/^\s*</.test(head)) return resolve({ ok: false, bps: 0, reason: 'HTML 页面' });
+            if (/^\s*\{/.test(head)) return resolve({ ok: false, bps: 0, reason: 'JSON 错误' });
           }
-          // 校验口径与星澜/星海一致：只看链接是否可用，不猜码率、不猜时长。
-          // （星澜是 isHttpUrl + HEAD 状态码；星海是 statusCode===200 && body.url。
-          //  之前加的「时长/码率」校验是我自己发明的，会误杀好链接、来回翻车，已删除。）
-          // 只保留两个客观能判死的：HTTP 4xx/5xx、返回 HTML 或 JSON（死接口）。
-          resolve(true);
+          // 只有「拿到确切文件总大小」且「知道歌曲时长」时才换算码率，
+          // 拿不到就返回 0 放行 —— 绝不因为探测不到而误杀好链接。
+          var bps = 0;
+          var total = 0;
+          if (durationSec > 30) {
+            total = totalBytesFromHeaders(hdr, code);
+            if (total > 0) bps = total / durationSec;
+          }
+          // Range 拿不到总大小时，补一次 HEAD 再试。
+          // 网易等 CDN 对某些链接的 Range 响应不带 content-range，
+          // 只有 HEAD 的 content-length 才给出真实大小 —— 不补这一步，
+          // 「atmos_plus 拿到 868kbps 的 flac」这类冒充就拦不住。
+          if (bps === 0 && durationSec > 30 && !headTried) {
+            headTried = true;
+            // HEAD 兜底期间保持 done=false，让超时逻辑仍然有效；
+            // 拿不到就当作未知放行，绝不误杀。
+            request(url, { method: 'HEAD', timeout: timeout }, function (err2, res2) {
+              if (done) return;
+              done = true;
+              clearTimeout(timer);
+              var bps2 = 0;
+              if (!err2 && res2) {
+                var t2 = totalBytesFromHeaders((res2 && res2.headers) || {}, (res2 && res2.statusCode) || 0);
+                if (t2 > 0) bps2 = t2 / durationSec;
+              }
+              resolve({ ok: true, bps: bps2 });
+            });
+            return;
+          }
+          resolve({ ok: true, bps: bps });
         });
       } catch (e) {
-        if (!done) { done = true; clearTimeout(timer); resolve(true); }
+        if (!done) { done = true; clearTimeout(timer); resolve({ ok: true, bps: 0 }); }
       }
     });
   }
 
-  // ---------- 单次解析：按音质分档起跑 ----------
-  // 关键点：不能「谁先返回用谁」，否则一个只给 128k 的快源会抢掉能出 flac 的慢源。
-  // 做法是按候选实际能拿到的档位分档，高档先跑；高档全挂、或等满 downgradeAfter
-  // 还没结果，才放下一档进来一起抢。
+  // ---------- 单次解析：音质优先调度 ----------
+  // 设计原则：聚合结果必须 >= 任何单个子源，绝不开倒车。
+  //
+  // 老实现的致命缺陷（就是「聚合后音质反而变差」的根因）：
+  //   起跑后只等 downgradeAfter(900ms) 就把低档位源放进来「一起抢」，谁先返回用谁。
+  //   真正能出母带/无损的源稍慢一点，就被一个只给 96kbps 的快源抢先，
+  //   低音质文件顶着高档位名义返回，还被缓存 10 分钟。
+  //   单挂星澜能拿 178MB 母带，聚合后只有 2.75MB，正是这个原因。
+  //
+  // 现在的策略：
+  //   1) 按「源实际能出的档位」分组，高档在前；
+  //   2) 同一档内并发跑（同档之间才是真竞速）；
+  //   3) 低档结果只暂存不抢答：只有「比它更高的档位全部确认失败」才采用；
+  //   4) 探活时校验实际码率，低音质文件冒充高档直接判失败并换源。
   function resolveOne(platform, info, quality) {
+    // 平台上限：请求档位超过该平台真实能出的最高档时，直接把目标压到上限，
+    // 免得「请求母带 → 逐档全试一遍 → 等十几秒 → 还是 flac」。
+    var ceil = CONFIG.maxQuality[platform] || PLATFORM_CEILING[platform];
+    if (ceil && rank(quality) > rank(ceil)) {
+      quality = ceil;
+    }
     var all = candidatesFor(platform, quality);
     // 不允许降级时，只留声明了该音质的子源
     if (!CONFIG.allowDowngrade) {
@@ -367,6 +476,7 @@ var BUILD_META = {};
     if (!all.length) return Promise.reject(new Error('没有可用子源：' + platform));
 
     var durSec = durationSecOf(info); // 歌曲真实时长，用于校验实际码率
+    var wantRank = rank(quality);
 
     var live = all.filter(function (c) { return !isCooling(c.si, platform, c.target); });
     var cands = (live.length ? live : all).slice();
@@ -374,25 +484,24 @@ var BUILD_META = {};
     // 按目标档位从高到低排，同档内保持原顺序（精确匹配优先）
     cands.sort(function (a, b) { return rank(b.target) - rank(a.target); });
 
-    // 每档的累计边界，例如 [2, 5, 6] 表示：第一档 0~1、第二档 2~4、第三档 5
-    var bounds = [];
+    // 按档位分组：G[0] 是最高档，往后依次降低
+    var G = [];
     var lastRank = null;
-    var acc = 0;
     for (var i = 0; i < cands.length; i++) {
       var r = rank(cands[i].target);
-      if (lastRank !== null && r !== lastRank) bounds.push(acc);
-      lastRank = r;
-      acc++;
+      if (lastRank === null || r !== lastRank) {
+        G.push({ rank: r, list: [], pending: 0, done: false });
+        lastRank = r;
+      }
+      G[G.length - 1].list.push(cands[i]);
     }
-    bounds.push(acc);
 
     return new Promise(function (resolve, reject) {
       var settled = false;
-      var ptr = 0;
       var running = 0;
-      var level = 0;
-      var allowedUpTo = bounds[0];
+      var launchUpTo = 0;     // 允许起跑的组下标上限（高档优先，低档只预热）
       var errors = [];
+      var best = null;        // { url, gi, rank } 已拿到的最好结果
       var hedge = null;
       var hard = null;
 
@@ -400,58 +509,82 @@ var BUILD_META = {};
         if (hedge) { clearTimeout(hedge); hedge = null; }
         if (hard) { clearTimeout(hard); hard = null; }
       }
-      function finish(url) {
+      function finish() {
         if (settled) return;
         settled = true;
         cleanup();
-        resolve(url);
+        resolve({ url: best.url, downgraded: best.rank < wantRank });
       }
-      function maybeAdvance() {
+      function fail() {
         if (settled) return;
-        if (ptr < allowedUpTo) return;
-        if (running > 0) return;
-        if (level < bounds.length - 1) {
-          level++;
-          allowedUpTo = bounds[level];
-          pump();
-          return;
-        }
         settled = true;
         cleanup();
         reject(new Error('全部子源失败 → ' + errors.join(' | ')));
       }
-      function pump() {
-        while (!settled && running < CONFIG.concurrency && ptr < allowedUpTo) {
-          attempt(cands[ptr++]);
-        }
-        maybeAdvance();
+      // 第一个「还没跑完」的组下标
+      function firstActive() {
+        for (var k = 0; k < G.length; k++) if (!G[k].done) return k;
+        return G.length;
       }
-      function attempt(c) {
+      // 核心裁决：只有比它更高档的组都已确认失败，才允许采用这个结果
+      function maybeAccept() {
+        if (settled) return;
+        var k = firstActive();
+        if (best && best.gi <= k) return finish();
+        if (k >= G.length) {
+          if (best) finish(); else fail();
+        }
+      }
+      function fill() {
+        for (var k = 0; k <= launchUpTo && k < G.length; k++) {
+          var g = G[k];
+          while (g.list.length && running < CONFIG.concurrency) {
+            attempt(g.list.shift(), k);
+          }
+        }
+      }
+      function onSettle() {
+        running--;
+        fill();
+        maybeAccept();
+      }
+      function attempt(c, gi) {
         running++;
+        var g = G[gi];
+        g.pending++;
         var sub = subs[c.si];
         var handler = sub.handlers[0];
-        var timer = null;
+        var to = null;
         var expired = false;
 
         var p = new Promise(function (res, rej) {
-          timer = setTimeout(function () {
+          to = setTimeout(function () {
             expired = true;
             rej(new Error('超时 ' + CONFIG.timeout + 'ms'));
           }, CONFIG.timeout);
           try {
-            var r = handler({
+            var rv = handler({
               action: 'musicUrl',
               source: platform,
               info: { type: c.target, musicInfo: info },
             });
-            if (r && typeof r.then === 'function') r.then(res, rej);
-            else if (typeof r === 'string') res(r);
+            if (rv && typeof rv.then === 'function') rv.then(res, rej);
+            else if (typeof rv === 'string') res(rv);
             else rej(new Error('返回值不是直链'));
           } catch (e) { rej(e); }
         });
 
+        function groupSettle() {
+          g.pending--;
+          if (g.pending === 0 && g.list.length === 0) {
+            g.done = true;
+            // 这一组彻底没戏了，立刻放开下一组，不必等 hedge 计时器
+            if (launchUpTo < gi + 1) launchUpTo = Math.min(gi + 1, G.length - 1);
+          }
+        }
+
         p.then(function (url) {
-          clearTimeout(timer);
+          clearTimeout(to);
           if (expired) throw new Error('超时后返回，丢弃');
           if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
             throw new Error('非 http(s) 直链');
@@ -464,53 +597,60 @@ var BUILD_META = {};
             throw new Error('网易外链接口已下线');
           }
           if (!CONFIG.verify) return url;
-          // 只在「明确失败」时才拒绝：HTTP>=400、返回 HTML、返回 JSON 错误。
-          // 超时 / 网络异常一律放行——QQ、酷我 CDN 对 Range 请求经常慢或不支持，
-          // 若把超时当失败会把好链接误杀（实测比单挂星澜还差就是这个原因）。
-          return probe(url, CONFIG.verifyTimeout, c.target, durSec).then(function (ok) {
-            if (!ok) throw new Error('探活失败');
+          // 探活 + 音质校验。
+          // 只在「能拿到确切文件总大小 + 知道歌曲时长」时才换算码率，
+          // 低于该档位下限就判失败 —— 这是拦「96kbps 文件冒充母带」的关键。
+          // 探测不到大小时 bps=0，一律放行，绝不误杀。
+          return probe(url, CONFIG.verifyTimeout, c.target, durSec).then(function (r) {
+            if (!r.ok) throw new Error('探活失败');
+            if (CONFIG.checkQuality && r.bps > 0) {
+              var floor = MIN_BPS[String(c.target).toLowerCase()] || 0;
+              if (floor > 0 && r.bps < floor) {
+                throw new Error('音质不足：' + Math.round(r.bps * 8 / 1024) + 'kbps < ' +
+                  Math.round(floor * 8 / 1024) + 'kbps（冒充 ' + c.target + '）');
+              }
+            }
             return url;
           });
         }).then(function (url) {
-          running--;
           markOk(c.si, platform, c.target);
           bumpStat(sub.id, 'win');
-          finish(url);
+          if (!best || gi < best.gi) best = { url: url, gi: gi, rank: G[gi].rank };
+          groupSettle();
+          onSettle();
         }, function (e) {
-          running--;
-          clearTimeout(timer);
+          clearTimeout(to);
           markFail(c.si, platform, c.target);
           bumpStat(sub.id, 'fail');
           errors.push(sub.id + '/' + c.target + ': ' + ((e && e.message) || e));
-          pump();
+          groupSettle();
+          onSettle();
         });
       }
 
-      // 高档迟迟没结果时，逐档放开。
-      // 注意：这里只动 hedge 自己，不能调 cleanup()，否则会把整次取链的硬上限一起清掉。
-      function startHedge() {
-        hedge = setTimeout(function () {
-          hedge = null;
-          if (settled) return;
-          if (level >= bounds.length - 1) return;
-          level++;
-          allowedUpTo = bounds[level];
-          pump();
-          startHedge();
-        }, CONFIG.downgradeAfter);
+      // 高档迟迟没结果时，把下一组也预热起来（结果只进 best，不抢答）。
+      // 注意：fill() 从高档往低档抢并发名额，所以高档永远优先。
+      function tick() {
+        hedge = null;
+        if (settled) return;
+        if (launchUpTo < G.length - 1) {
+          launchUpTo++;
+          fill();
+          maybeAccept();
+        }
+        hedge = setTimeout(tick, CONFIG.downgradeAfter);
       }
 
-      // 整次取链硬上限
+      // 整次取链硬上限：到点用已拿到的最好结果兜底
       hard = setTimeout(function () {
         if (settled) return;
-        settled = true;
-        cleanup();
-        reject(new Error('取链超时（' + CONFIG.deadline + 'ms）' +
-          (errors.length ? ' → ' + errors.join(' | ') : '')));
+        if (best) return finish();
+        fail();
       }, CONFIG.deadline);
 
-      startHedge();
-      pump();
+      hedge = setTimeout(tick, CONFIG.downgradeAfter);
+      fill();
+      maybeAccept();
     });
   }
 
@@ -559,14 +699,21 @@ var BUILD_META = {};
         var spent = Date.now() - t0;
         // 总时长接近上限且已经试过至少一档时，不再续试，避免无限拖
         if (i > 0 && spent > CONFIG.deadline - 4000) return Promise.reject(lastErr);
-        return resolveOne(source, musicInfo, chain[i]).then(function (url) {
-          cache.set(ckey(source, musicInfo, q), { url: url, exp: Date.now() + CONFIG.cacheTtlMs });
+        return resolveOne(source, musicInfo, chain[i]).then(function (r) {
+          var url = r && r.url ? r.url : r;
+          // 只有「没有降级」才按请求档位缓存。
+          // 降级结果只按它自己的档位缓存，绝不能写进高档位的键里 ——
+          // 否则一次降级会在 10 分钟内持续污染该档位（老版本正是这样）。
           cache.set(ckey(source, musicInfo, chain[i]), { url: url, exp: Date.now() + CONFIG.cacheTtlMs });
+          if (!r || !r.downgraded) {
+            cache.set(ckey(source, musicInfo, q), { url: url, exp: Date.now() + CONFIG.cacheTtlMs });
+          }
           if (cache.size > 300) {
             var first = cache.keys().next();
             if (!first.done) cache.delete(first.value);
           }
           if (i > 0) console.log('[青鸟] ' + source + ' ' + q + ' 失败，已降级到 ' + chain[i]);
+          else if (r && r.downgraded) console.log('[青鸟] ' + source + ' ' + q + ' 无源可出，已降级返回');
           return url;
         }).catch(function (e) {
           lastErr = e;

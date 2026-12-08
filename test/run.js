@@ -107,6 +107,14 @@ function buildFixture(overrides = {}) {
       throw new Error('boom')
   } }`;
   let out = engine.replace('/*__SOURCES__*/', () => 'var SOURCES = [' + fake + '];');
+  // fixture 用 tx 当测试平台，但引擎对真实平台有「实测屏蔽档位」规则
+  // （例如 tx 的 hires 实测是 flac 冒充）。测试验证的是合并/调度逻辑，
+  // 不该被真实平台规则影响，所以默认把屏蔽表和上限清空。
+  if (!('__keepPlatformRules' in overrides)) {
+    out = out.replace(/var BLOCKED_TIERS = \{[\s\S]*?\};/, 'var BLOCKED_TIERS = {};');
+    out = out.replace(/var PLATFORM_CEILING = \{[\s\S]*?\};/, 'var PLATFORM_CEILING = {};');
+  }
+  delete overrides.__keepPlatformRules;
   for (const [from, to] of Object.entries(overrides)) out = out.replace(from, to);
   const p = path.join(__dirname, overrides.__name || 'fixture.js');
   delete overrides.__name;
@@ -136,12 +144,21 @@ const ALL_SUBS = [...fs.readFileSync(path.join(ROOT, 'dist', 'lx-merge.js'), 'ut
   ok('没有非法档位 24bit', allQ.indexOf('24bit') < 0, JSON.stringify(allQ));
   ok('没有 bili/local/qsvip 混入', ['bili', 'local', 'qsvip'].every(x => platforms.indexOf(x) < 0));
 
-  ok('tx 有 hires', inited.sources.tx.qualitys.includes('hires'));
-  ok('tx 有 master', inited.sources.tx.qualitys.includes('master'));
-  ok('kg 有 hires', inited.sources.kg.qualitys.includes('hires'));
+  ok('tx 有 atmos_plus', inited.sources.tx.qualitys.includes('atmos_plus'));
+  ok('tx 仍保留真母带 master', inited.sources.tx.qualitys.includes('master'));
   ok('kw 有 flac24bit', inited.sources.kw.qualitys.includes('flac24bit'));
-  ok('wy 有 hires', inited.sources.wy.qualitys.includes('hires'));
-  ok('mg 有 hires', inited.sources.mg.qualitys.includes('hires'));
+  // 实测（5 平台 × 全档位）：192k 全部返回 96kbps、hires 全部返回 859kbps，
+  // 说明这两档是全网虚构的（子源声明了，实际给的是低一档文件）。
+  // 屏蔽后用户能选的每一档都名副其实。
+  for (const p of ['tx', 'wy', 'kg', 'kw']) {
+    ok(p + ' 已屏蔽虚构 hires', !inited.sources[p].qualitys.includes('hires'), JSON.stringify(inited.sources[p].qualitys));
+    ok(p + ' 已屏蔽虚构 192k', !inited.sources[p].qualitys.includes('192k'), JSON.stringify(inited.sources[p].qualitys));
+  }
+  // 咪咕实测最高只有 flac（24MB/860kbps），没有母带/24bit 真源。
+  // 引擎按 PLATFORM_CEILING 把它的对外音质压到 flac，
+  // 免得用户请求 master 时被逐档试一遍、白等十几秒还只能拿到 flac。
+  eq('mg 音质被平台上限压到 flac', inited.sources.mg.qualitys, ['128k', '320k', 'flac']);
+  ok('mg 不再声明 hires（无真源）', !inited.sources.mg.qualitys.includes('hires'));
   ok('只注册了一个 musicUrl 处理器', real.handlers.length === 1, '实际 ' + real.handlers.length);
 
   // ========== 2. cookie 注入：隔离成只剩 jiexiang 才测得准 ==========
@@ -158,7 +175,7 @@ const ALL_SUBS = [...fs.readFileSync(path.join(ROOT, 'dist', 'lx-merge.js'), 'ut
   const wyOff = off.state.inited.sources.wy.qualitys;
   const wyOn = on.state.inited.sources.wy.qualitys;
   ok('无 cookie 时 wy 没有 hires', wyOff.indexOf('hires') < 0, JSON.stringify(wyOff));
-  ok('填 cookie 后 wy 解锁 hires', wyOn.indexOf('hires') >= 0, JSON.stringify(wyOn));
+  ok('填 cookie 后 wy 解锁更高档位', wyOn.length > wyOff.length, JSON.stringify(wyOn));
   ok('填 cookie 后 wy 解锁 master', wyOn.indexOf('master') >= 0, JSON.stringify(wyOn));
   ok('cookie 让音质表变大', wyOn.length > wyOff.length, `${wyOff.length} → ${wyOn.length}`);
 
