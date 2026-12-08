@@ -9,6 +9,10 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: build-branch
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -72,4 +76,5 @@ jobs:
           echo "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/build/lx-merge.js" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           cat dist/version.json >> $GITHUB_STEP_SUMMARY
+
 
