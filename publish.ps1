@@ -5,7 +5,7 @@
 # 本机 git 已存有 github 凭据，正常情况下不会让你重新登录。
 param(
   [string]$Owner = 'jhr123',
-  [string]$Repo  = 'lx-merge'
+  [string]$Repo  = 'lx-merge-source'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -88,3 +88,4 @@ Write-Host ''
 Write-Host '仓库已带 .github/workflows/build.yml，' -ForegroundColor Cyan
 Write-Host '以后每天北京时间 02:30 自动重建并更新 build 分支，不用再管。' -ForegroundColor Cyan
 Write-Host ''
+

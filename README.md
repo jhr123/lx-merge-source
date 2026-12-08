@@ -97,13 +97,13 @@ cookie 取法：浏览器登录对应平台 → F12 → Application → Cookies�
 - 洛雪里用**在线导入**，粘这条：
 
 ```
-https://raw.githubusercontent.com/jhr123/lx-merge/build/lx-merge.js
+https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js
 ```
 
 国内访问 raw 不畅时加加速前缀：
 
 ```
-https://gh-proxy.org/raw.githubusercontent.com/jhr123/lx-merge/build/lx-merge.js
+https://gh-proxy.org/raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js
 ```
 
 以后**不用再管**，上游更新 → CI 自动重建 → 你下次播放拿到的就是新版。
@@ -191,3 +191,5 @@ node test/smoke.js      # 真网络，会实际取链
 
 本项目的所有取链逻辑均来自第三方公开仓库，本仓库只做打包与调度，
 不托管、不存储任何音频文件。仅供个人学习研究，请支持正版，勿商用、勿批量下载。
+
+
