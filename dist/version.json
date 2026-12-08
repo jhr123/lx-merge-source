@@ -1,7 +1,7 @@
 {
-  "version": "1.1.19",
-  "builtAt": "2026-12-08 08:17:58Z",
-  "sizeKB": 1303.4,
+  "version": "1.1.22",
+  "builtAt": "2026-12-08 08:26:57Z",
+  "sizeKB": 1303.9,
   "sources": [
     {
       "id": "xinglan",
@@ -281,47 +281,47 @@
     {
       "id": "hyw2",
       "name": "HYW 0.50",
-      "kb": 7.4
+      "kb": 7.6
     },
     {
       "id": "jinji",
       "name": "紧急聚合",
-      "kb": 19.9
+      "kb": 20.5
     },
     {
       "id": "mystery",
       "name": "mystery",
-      "kb": 45.8
+      "kb": 46.8
     },
     {
       "id": "kxh",
       "name": "K×H",
-      "kb": 66.7
+      "kb": 68.4
     },
     {
       "id": "luoxue",
       "name": "洛雪音乐源",
-      "kb": 5
+      "kb": 5.2
     },
     {
       "id": "hei",
       "name": "Hei Music",
-      "kb": 10
+      "kb": 10.3
     },
     {
       "id": "duli",
       "name": "独家音源",
-      "kb": 11.8
+      "kb": 12.2
     },
     {
       "id": "fish2",
       "name": "fish解密版",
-      "kb": 19.7
+      "kb": 20.4
     },
     {
       "id": "juhe5",
       "name": "聚合v5融合",
-      "kb": 20.9
+      "kb": 21.4
     },
     {
       "id": "quandou",
@@ -333,7 +333,7 @@
   "updateUrl": "https://cdn.jsdelivr.net/gh/jhr123/lx-merge-source@build/lx-merge.js",
   "stableUrl": "https://cdn.jsdelivr.net/gh/jhr123/lx-merge-source@build/lx-merge.js",
   "rawUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
-  "versionedUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/v1.1.19/lx-merge.js",
+  "versionedUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/v1.1.22/lx-merge.js",
   "purgeUrls": [
     "https://purge.jsdelivr.net/gh/jhr123/lx-merge-source@build/lx-merge.js",
     "https://purge.jsdelivr.net/gh/jhr123/lx-merge-source@build/version.json"

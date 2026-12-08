@@ -1,6 +1,6 @@
 /*!
- * @name 四平台 Hi-Res 合并音源 v__BUILD_VERSION__
- * @description 31 个公开洛雪音源打包合一，按音质分档起跑、失败自动换源；QQ/网易/酷狗/酷我/咪咕 全平台
+ * @name 青鸟 v__BUILD_VERSION__
+ * @description 65 个公开洛雪音源合一，按音质分档抢链、实测优先级调度、失败自动换源；QQ/网易/酷狗/酷我/咪咕 全平台
  * @version __BUILD_VERSION__
  * @author lx-merge builder
  * @license MIT
@@ -52,7 +52,7 @@ var CONFIG = {
   initWait: 1200,
 
   // 子源优先级，靠前的先试。留空按音质匹配度排。
-  order: ['xinglan', 'jiexiang', 'xinghai', 'qixian', 'huibi', 'kulao', 'doubao', 'xigua'],
+  order: ['doubao', 'qixian', 'helloworld', 'xinglan', 'huibi', 'kxh', 'duopingtai', 'jiexiang', 'huanyin', 'luoxue', 'hei', 'xigua', 'yibai6', 'yibai4', 'kuwomobile', 'kuwocar', 'xinghai', 'yuningxi', 'qdy', 'kulao'],
   // 禁用的子源，例如 ['q1010']
   disable: [],
   // 各平台音质上限，例如 { mg: 'flac' } 表示咪咕最高只报 flac
@@ -86,7 +86,7 @@ var BUILD_META = {};
 
   var HOST = globalThis.lx;
   if (!HOST || !HOST.on || !HOST.send || !HOST.request) {
-    throw new Error('[lx-merge] 未检测到洛雪运行环境，请确认是在 LX Music 自定义源里加载');
+    throw new Error('[青鸟] 未检测到洛雪运行环境，请确认是在 LX Music 自定义源里加载');
   }
 
   var EVENT_NAMES = HOST.EVENT_NAMES;
@@ -138,10 +138,10 @@ var BUILD_META = {};
       def.fn(sandbox, undefined);
     } catch (e) {
       sub.err = e;
-      console.error('[lx-merge] 子源 ' + def.id + ' 加载失败：' + ((e && e.message) || e));
+      console.error('[青鸟] 子源 ' + def.id + ' 加载失败：' + ((e && e.message) || e));
     }
     if (!sub.handlers.length) {
-      console.error('[lx-merge] 子源 ' + def.id + ' 没有注册 musicUrl 处理器，已跳过');
+      console.error('[青鸟] 子源 ' + def.id + ' 没有注册 musicUrl 处理器，已跳过');
     }
     subs.push(sub);
     return sub;
@@ -230,6 +230,14 @@ var BUILD_META = {};
       return b.score - a.score;
     });
     return list;
+  }
+
+  // ---------- 实测统计（debug 模式，用于给 order 排序） ----------
+  function bumpStat(id, key) {
+    if (!CONFIG.debug) return;
+    var st = globalThis.__lxMergeStats || (globalThis.__lxMergeStats = {});
+    var o = st[id] || (st[id] = { win: 0, fail: 0 });
+    o[key]++;
   }
 
   // ---------- 健康度 / 冷却 ----------
@@ -416,11 +424,13 @@ var BUILD_META = {};
         }).then(function (url) {
           running--;
           markOk(c.si, platform, c.target);
+          bumpStat(sub.id, 'win');
           finish(url);
         }, function (e) {
           running--;
           clearTimeout(timer);
           markFail(c.si, platform, c.target);
+          bumpStat(sub.id, 'fail');
           errors.push(sub.id + '/' + c.target + ': ' + ((e && e.message) || e));
           pump();
         });
@@ -506,7 +516,7 @@ var BUILD_META = {};
             var first = cache.keys().next();
             if (!first.done) cache.delete(first.value);
           }
-          if (i > 0) console.log('[lx-merge] ' + source + ' ' + q + ' 失败，已降级到 ' + chain[i]);
+          if (i > 0) console.log('[青鸟] ' + source + ' ' + q + ' 失败，已降级到 ' + chain[i]);
           return url;
         }).catch(function (e) {
           lastErr = e;
@@ -521,7 +531,7 @@ var BUILD_META = {};
     var desc = ps.map(function (p) {
       return p + '[' + merged[p].qualitys.join('/') + ']';
     }).join(' ');
-    console.log('[lx-merge] v' + (BUILD_META.version || '?') + ' 已加载 ' +
+    console.log('[青鸟] v' + (BUILD_META.version || '?') + ' 已加载 ' +
       subs.length + ' 个子源 → ' + desc);
 
     if (CONFIG.debug) {
