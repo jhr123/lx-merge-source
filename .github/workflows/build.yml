@@ -69,11 +69,11 @@ jobs:
         run: |
           echo "### 洛雪导入链接（版本 $VERSION）" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
-          echo "推荐（固定地址，发版已自动清缓存）:" >> $GITHUB_STEP_SUMMARY
-          echo "https://cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}@build/lx-merge.js" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "国内备用（raw，缓存约 5 分钟自然过期）:" >> $GITHUB_STEP_SUMMARY
+          echo "固定地址（65 源全量，raw，缓存约 5 分钟自然过期）:" >> $GITHUB_STEP_SUMMARY
           echo "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/build/lx-merge.js" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "当前版本快照（永久缓存，版本号变了地址才变）:" >> $GITHUB_STEP_SUMMARY
+          echo "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/build/v$VERSION/lx-merge.js" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           cat dist/version.json >> $GITHUB_STEP_SUMMARY
 

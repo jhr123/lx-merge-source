@@ -1,6 +1,6 @@
 {
-  "version": "1.1.44",
-  "builtAt": "2026-12-08 11:05:01Z",
+  "version": "1.1.45",
+  "builtAt": "2026-12-08 11:22:13Z",
   "sizeKB": 1306.1,
   "sources": [
     {
@@ -333,7 +333,7 @@
   "updateUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
   "stableUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
   "rawUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
-  "versionedUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/v1.1.44/lx-merge.js",
+  "versionedUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/v1.1.45/lx-merge.js",
   "purgeUrls": [
     "https://purge.jsdelivr.net/gh/jhr123/lx-merge-source@build/lx-merge.js",
     "https://purge.jsdelivr.net/gh/jhr123/lx-merge-source@build/version.json"
