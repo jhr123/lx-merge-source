@@ -1,7 +1,7 @@
 {
-  "version": "1.1.36",
-  "builtAt": "2026-12-08 09:12:18Z",
-  "sizeKB": 1306.4,
+  "version": "1.1.37",
+  "builtAt": "2026-12-08 09:16:33Z",
+  "sizeKB": 1207.6,
   "sources": [
     {
       "id": "xinglan",
@@ -72,11 +72,6 @@
       "id": "huibq",
       "name": "Huibq",
       "kb": 2.8
-    },
-    {
-      "id": "qixian",
-      "name": "栖弦",
-      "kb": 89.4
     },
     {
       "id": "huibi",
@@ -204,11 +199,6 @@
       "kb": 8.1
     },
     {
-      "id": "changqing2",
-      "name": "长青核心",
-      "kb": 11.4
-    },
-    {
       "id": "xiyuan",
       "name": "惜缘",
       "kb": 2.3
@@ -333,7 +323,7 @@
   "updateUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
   "stableUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
   "rawUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
-  "versionedUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/v1.1.36/lx-merge.js",
+  "versionedUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/v1.1.37/lx-merge.js",
   "purgeUrls": [
     "https://purge.jsdelivr.net/gh/jhr123/lx-merge-source@build/lx-merge.js",
     "https://purge.jsdelivr.net/gh/jhr123/lx-merge-source@build/version.json"

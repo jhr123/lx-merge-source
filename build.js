@@ -53,7 +53,6 @@ const ROSTER = [
   // ---- 以下 7 个来自 lx-ikun-music-sources 的 A 级评测包（V261204）----
   // 该包路径含中文/emoji，raw 直链不稳定，所以只随仓库走本地文件，不参与每日拉取。
   // 想更新：用 tools/audit.js 重新拉取并覆盖 sources/ 下对应文件。
-  { id: 'qixian',     name: '栖弦',       file: 'qixian.js',  url: null },
   { id: 'huibi',      name: '回避聚合',   file: 'huibi.js',   url: null },
   { id: 'kulao',      name: '裤佬SVIP',   file: 'kulao.js',   url: null },
   { id: 'doubao',     name: '豆包定制',   file: 'doubao.js',  url: null },
@@ -85,7 +84,6 @@ const ROSTER = [
   { id: 'jisuwending', name: '极速稳定',      file: 'jisuwending.js', url: null },
   { id: 'tzb',         name: 'TZB独家',       file: 'tzb.js',         url: null },
   { id: 'tingyin',     name: '听音',          file: 'tingyin.js',     url: null },
-  { id: 'changqing2',  name: '长青核心',      file: 'changqing2.js',  url: null },
   { id: 'xiyuan',      name: '惜缘',          file: 'xiyuan.js',      url: null },
   { id: 'yiyin',       name: '忆音',          file: 'yiyin.js',       url: null },
   { id: 'yibai4',      name: 'yibai酷我v4',   file: 'yibai4.js',      url: null },

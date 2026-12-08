@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Continue'
 Set-Location -LiteralPath 'D:\DSH_Workspace\lx-merge'
 Add-Type -TypeDefinition @'
 using System;using System.Runtime.InteropServices;
-public class NCP2{
+public class NCQ{
  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct C{
   public uint Flags;public uint Type;public string TargetName;public string Comment;
   public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
@@ -13,16 +13,16 @@ public class NCP2{
  [DllImport("advapi32.dll")] public static extern void CredFree(IntPtr c);}
 '@
 $p=[IntPtr]::Zero
-if(-not [NCP2]::CredRead('git:https://github.com',1,0,[ref]$p)){Write-Output 'READ_FAIL';exit 2}
-$cr=[Runtime.InteropServices.Marshal]::PtrToStructure($p,[type][NCP2+C]);$u=$cr.UserName
+if(-not [NCQ]::CredRead('git:https://github.com',1,0,[ref]$p)){Write-Output 'READ_FAIL';exit 2}
+$cr=[Runtime.InteropServices.Marshal]::PtrToStructure($p,[type][NCQ+C]);$u=$cr.UserName
 $b=New-Object byte[] $cr.CredentialBlobSize
 [Runtime.InteropServices.Marshal]::Copy($cr.CredentialBlob,$b,0,$b.Length)
-[NCP2]::CredFree($p)|Out-Null
+[NCQ]::CredFree($p)|Out-Null
 $s=[Text.Encoding]::Unicode.GetString($b).TrimEnd([char]0)
 if($s -notmatch '^[\x20-\x7E]+$'){$s=[Text.Encoding]::UTF8.GetString($b).TrimEnd([char]0)}
-$ask=Join-Path $env:TEMP 'ap2.cmd'
-Set-Content -LiteralPath $ask -Encoding ASCII -Value @('@echo off','echo %~1 | findstr /I /C:"Username" >nul','if %errorlevel%==0 (echo %LUP2%) else (echo %LPP2%)')
-$env:LUP2=$u;$env:LPP2=$s;$env:GIT_ASKPASS=$ask;$env:GIT_TERMINAL_PROMPT='0'
+$ask=Join-Path $env:TEMP 'aq.cmd'
+Set-Content -LiteralPath $ask -Encoding ASCII -Value @('@echo off','echo %~1 | findstr /I /C:"Username" >nul','if %errorlevel%==0 (echo %LUQ%) else (echo %LPQ%)')
+$env:LUQ=$u;$env:LPQ=$s;$env:GIT_ASKPASS=$ask;$env:GIT_TERMINAL_PROMPT='0'
 $c=@('-c','http.sslBackend=openssl','-c','credential.helper=')
 $o1=& git @c push -u origin main --force 2>&1|Out-String;$r1=$LASTEXITCODE
 Write-Output ("main  exit={0}" -f $r1)
@@ -31,6 +31,6 @@ $r2=1
 if($r1 -eq 0){$o2=& git @c push origin build --force 2>&1|Out-String;$r2=$LASTEXITCODE
  Write-Output ("build exit={0}" -f $r2)}
 Remove-Item -LiteralPath $ask -Force -ErrorAction SilentlyContinue
-Remove-Item Env:LPP2,Env:LUP2,Env:GIT_ASKPASS -ErrorAction SilentlyContinue
+Remove-Item Env:LPQ,Env:LUQ,Env:GIT_ASKPASS -ErrorAction SilentlyContinue
 if($r1 -ne 0 -or $r2 -ne 0){Write-Output 'PUSH_FAIL';exit 1}
 Write-Output 'PUSH_OK'
