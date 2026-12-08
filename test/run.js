@@ -114,11 +114,9 @@ function buildFixture(overrides = {}) {
   return p;
 }
 
-const ALL_SUBS = ['xinglan', 'xinghai', 'q1010', 'yuningxi', 'qdy', 'changqing',
-  'qingliang', 'feichangdao', 'helloworld', 'suyin', 'huanyin', 'hyw', 'huibq',
-  'qixian', 'huibi', 'kulao', 'doubao', 'yuxi', 'xigua',
-  'anne', 'nya', 'wuming', 'zhizun', 'monster', 'zicheng', 'ikunhk', 'feimao',
-  'nianxin', 'aya', 'wending'];
+// 从产物里自动解析出所有子源 id（排除 jiexiang），加源后不用再手改
+const ALL_SUBS = [...fs.readFileSync(path.join(ROOT, 'dist', 'lx-merge.js'), 'utf8')
+  .matchAll(/===== BEGIN (\w+)/g)].map(m => m[1]).filter(id => id !== 'jiexiang');
 
 (async () => {
   const realPath = path.join(ROOT, 'dist', 'lx-merge.js');

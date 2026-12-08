@@ -73,6 +73,31 @@ const ROSTER = [
   { id: 'nianxin',    name: '念心',       file: 'nianxin.js', url: null },
   { id: 'aya',        name: 'aya',        file: 'aya.js',     url: null },
   { id: 'wending',    name: '稳定版',     file: 'wending.js', url: null },
+
+  // ---- 以下 23 个来自 lx-ikun-music-sources 的 C 级小源（体积都在 1.5~11KB）----
+  // 主要用来加厚兜底，其中 6 个是酷我专用，专门补 kw 的低音质档。
+  { id: 'tf1',         name: 'TuneFlow VIP',  file: 'tf1.js',         url: null },
+  { id: 'tf2',         name: 'TuneFlow Beta', file: 'tf2.js',         url: null },
+  { id: 'badao',       name: '霸道总裁',      file: 'badao.js',       url: null },
+  { id: 'xinlan',      name: '新澜公益',      file: 'xinlan.js',      url: null },
+  { id: 'shoujijuhe',  name: '手机聚合API',   file: 'shoujijuhe.js',  url: null },
+  { id: 'duopingtai',  name: '多平台聚合',    file: 'duopingtai.js',  url: null },
+  { id: 'jisuwending', name: '极速稳定',      file: 'jisuwending.js', url: null },
+  { id: 'tzb',         name: 'TZB独家',       file: 'tzb.js',         url: null },
+  { id: 'tingyin',     name: '听音',          file: 'tingyin.js',     url: null },
+  { id: 'changqing2',  name: '长青核心',      file: 'changqing2.js',  url: null },
+  { id: 'xiyuan',      name: '惜缘',          file: 'xiyuan.js',      url: null },
+  { id: 'yiyin',       name: '忆音',          file: 'yiyin.js',       url: null },
+  { id: 'yibai4',      name: 'yibai酷我v4',   file: 'yibai4.js',      url: null },
+  { id: 'yibai6',      name: 'yibai酷我v6',   file: 'yibai6.js',      url: null },
+  { id: 'yueluo',      name: '月落',          file: 'yueluo.js',      url: null },
+  { id: 'bimiao',      name: 'bimiao',        file: 'bimiao.js',      url: null },
+  { id: 'ciallo',      name: 'Ciallo',        file: 'ciallo.js',      url: null },
+  { id: 'xiguatang',   name: '西瓜糖',        file: 'xiguatang.js',   url: null },
+  { id: 'kuwomobile',  name: '酷我手机版',    file: 'kuwomobile.js',  url: null },
+  { id: 'kuwocar',     name: '酷我车机版',    file: 'kuwocar.js',     url: null },
+  { id: 'mygo',        name: 'MyGO',          file: 'mygo.js',        url: null },
+  { id: 'hywg',        name: 'HYW刚毅',       file: 'hywg.js',        url: null },
 ];
 
 function arg(name) {
