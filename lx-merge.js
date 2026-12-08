@@ -1,7 +1,7 @@
 /*!
- * @name 青鸟 v1.1.34
+ * @name 青鸟 v1.1.36
  * @description 65 个公开洛雪音源合一，按音质分档抢链、实测优先级调度、失败自动换源；QQ/网易/酷狗/酷我/咪咕 全平台
- * @version 1.1.34
+ * @version 1.1.36
  * @author lx-merge builder
  * @license MIT
  *
@@ -87,7 +87,7 @@ var CONFIG = {
 };
 
 // 由 build.js 自动写入：版本号、构建时间、本次打包的子源
-var BUILD_META = {"version":"1.1.34","builtAt":"2026-12-08 09:07:31Z","sources":["xinglan","jiexiang","xinghai","q1010","yuningxi","qdy","changqing","qingliang","feichangdao","helloworld","suyin","huanyin","hyw","huibq","qixian","huibi","kulao","doubao","yuxi","xigua","anne","nya","wuming","zhizun","monster","zicheng","ikunhk","feimao","nianxin","aya","wending","tf1","tf2","badao","xinlan","shoujijuhe","duopingtai","jisuwending","tzb","tingyin","changqing2","xiyuan","yiyin","yibai4","yibai6","yueluo","bimiao","ciallo","xiguatang","kuwomobile","kuwocar","mygo","hywg","gdstudio","shouji2","hyw2","jinji","mystery","kxh","luoxue","hei","duli","fish2","juhe5","quandou"]};
+var BUILD_META = {"version":"1.1.36","builtAt":"2026-12-08 09:12:18Z","sources":["xinglan","jiexiang","xinghai","q1010","yuningxi","qdy","changqing","qingliang","feichangdao","helloworld","suyin","huanyin","hyw","huibq","qixian","huibi","kulao","doubao","yuxi","xigua","anne","nya","wuming","zhizun","monster","zicheng","ikunhk","feimao","nianxin","aya","wending","tf1","tf2","badao","xinlan","shoujijuhe","duopingtai","jisuwending","tzb","tingyin","changqing2","xiyuan","yiyin","yibai4","yibai6","yueluo","bimiao","ciallo","xiguatang","kuwomobile","kuwocar","mygo","hywg","gdstudio","shouji2","hyw2","jinji","mystery","kxh","luoxue","hei","duli","fish2","juhe5","quandou"]};
 
 var SOURCES = [
   {
@@ -26858,20 +26858,10 @@ console.log("%c[全豆要 v13.1 极智无损版] 已就绪：无损守护+健康
             if (/^\s*</.test(head)) return resolve(false);   // HTML 错误页
             if (/^\s*\{/.test(head)) return resolve(false);  // JSON 错误
           }
-          var total = totalBytesFromHeaders(res && res.headers);
-          // ① 时长下限：用请求档位的码率反推，挡「试听片段」
-          if (CONFIG.minSeconds > 0 && quality) {
-            var bps = BYTES_PER_SEC[String(quality).toLowerCase()];
-            if (total > 0 && bps && total / bps < CONFIG.minSeconds) return resolve(false);
-          }
-          // ② 实际码率下限：用「文件总字节 ÷ 歌曲真实时长」反推实际码率。
-          //    关键：QQ 的 Hi-Res 曾被某源用 128k 文件冒充（2.75MB ÷ 269s ≈ 10KB/s），
-          //    只看时长会被绕过（128k 的 2.75MB 恰好是正常时长），必须比码率。
-          if (quality && durationSec > 2 && total > 0) {
-            var actualBps = total / durationSec;
-            var minBps = MIN_BPS[String(quality).toLowerCase()] || 0;
-            if (minBps && actualBps < minBps) return resolve(false);
-          }
+          // 校验口径与星澜/星海一致：只看链接是否可用，不猜码率、不猜时长。
+          // （星澜是 isHttpUrl + HEAD 状态码；星海是 statusCode===200 && body.url。
+          //  之前加的「时长/码率」校验是我自己发明的，会误杀好链接、来回翻车，已删除。）
+          // 只保留两个客观能判死的：HTTP 4xx/5xx、返回 HTML 或 JSON（死接口）。
           resolve(true);
         });
       } catch (e) {

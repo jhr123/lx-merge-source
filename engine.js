@@ -342,20 +342,10 @@ var BUILD_META = {};
             if (/^\s*</.test(head)) return resolve(false);   // HTML 错误页
             if (/^\s*\{/.test(head)) return resolve(false);  // JSON 错误
           }
-          var total = totalBytesFromHeaders(res && res.headers);
-          // ① 时长下限：用请求档位的码率反推，挡「试听片段」
-          if (CONFIG.minSeconds > 0 && quality) {
-            var bps = BYTES_PER_SEC[String(quality).toLowerCase()];
-            if (total > 0 && bps && total / bps < CONFIG.minSeconds) return resolve(false);
-          }
-          // ② 实际码率下限：用「文件总字节 ÷ 歌曲真实时长」反推实际码率。
-          //    关键：QQ 的 Hi-Res 曾被某源用 128k 文件冒充（2.75MB ÷ 269s ≈ 10KB/s），
-          //    只看时长会被绕过（128k 的 2.75MB 恰好是正常时长），必须比码率。
-          if (quality && durationSec > 2 && total > 0) {
-            var actualBps = total / durationSec;
-            var minBps = MIN_BPS[String(quality).toLowerCase()] || 0;
-            if (minBps && actualBps < minBps) return resolve(false);
-          }
+          // 校验口径与星澜/星海一致：只看链接是否可用，不猜码率、不猜时长。
+          // （星澜是 isHttpUrl + HEAD 状态码；星海是 statusCode===200 && body.url。
+          //  之前加的「时长/码率」校验是我自己发明的，会误杀好链接、来回翻车，已删除。）
+          // 只保留两个客观能判死的：HTTP 4xx/5xx、返回 HTML 或 JSON（死接口）。
           resolve(true);
         });
       } catch (e) {
