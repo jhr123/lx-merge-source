@@ -284,6 +284,24 @@ var BUILD_META = {};
   function ckey(p, info, q) { return p + '|' + songKey(info) + '|' + q; }
 
   // ---------- 直链探活 ----------
+  // 各档位「可接受的最小实际码率」（字节/秒）。低于它说明是降级文件在冒充高档。
+  var MIN_BPS = {
+    '128k': 12000, '192k': 18000, '320k': 30000, flac: 60000,
+    flac24bit: 90000, hires: 90000, atmos: 90000, atmos_plus: 90000, master: 90000,
+  };
+  function durationSecOf(info) {
+    if (!info) return 0;
+    var v = info.interval || info.duration || info.durationSec;
+    if (!v) return 0;
+    if (typeof v === 'string' && v.indexOf(':') >= 0) {
+      var p = v.split(':').map(Number);
+      if (p.length === 2) return p[0] * 60 + p[1];
+      if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2];
+      return 0;
+    }
+    var n = Number(v);
+    return n > 0 ? n : 0;
+  }
   // 各音质的大致码率（字节/秒），用来把「文件总大小」换算成时长
   var BYTES_PER_SEC = {
     '128k': 16000, '192k': 24000, '320k': 40000, flac: 110000,
@@ -298,7 +316,7 @@ var BUILD_META = {};
     return 0;
   }
 
-  function probe(url, timeout, quality) {
+  function probe(url, timeout, quality, durationSec) {
     return new Promise(function (resolve) {
       var done = false;
       var timer = setTimeout(function () {
@@ -324,16 +342,19 @@ var BUILD_META = {};
             if (/^\s*</.test(head)) return resolve(false);   // HTML 错误页
             if (/^\s*\{/.test(head)) return resolve(false);  // JSON 错误
           }
-          // 时长下限：用 Content-Range/Content-Length 的总字节数 ÷ 码率估时长。
-          // 很多源拿不到正片时会给 30~60 秒的「试听片段」，体积小得离谱，
-          // 光看 HTTP 200 是看不出来的 —— 这里按估算时长直接毙掉。
+          var total = totalBytesFromHeaders(res && res.headers);
+          // ① 时长下限：用请求档位的码率反推，挡「试听片段」
           if (CONFIG.minSeconds > 0 && quality) {
-            var total = totalBytesFromHeaders(res && res.headers);
             var bps = BYTES_PER_SEC[String(quality).toLowerCase()];
-            if (total > 0 && bps) {
-              var sec = total / bps;
-              if (sec < CONFIG.minSeconds) return resolve(false);
-            }
+            if (total > 0 && bps && total / bps < CONFIG.minSeconds) return resolve(false);
+          }
+          // ② 实际码率下限：用「文件总字节 ÷ 歌曲真实时长」反推实际码率。
+          //    关键：QQ 的 Hi-Res 曾被某源用 128k 文件冒充（2.75MB ÷ 269s ≈ 10KB/s），
+          //    只看时长会被绕过（128k 的 2.75MB 恰好是正常时长），必须比码率。
+          if (quality && durationSec > 2 && total > 0) {
+            var actualBps = total / durationSec;
+            var minBps = MIN_BPS[String(quality).toLowerCase()] || 0;
+            if (minBps && actualBps < minBps) return resolve(false);
           }
           resolve(true);
         });
@@ -354,6 +375,8 @@ var BUILD_META = {};
       all = all.filter(function (c) { return c.exact; });
     }
     if (!all.length) return Promise.reject(new Error('没有可用子源：' + platform));
+
+    var durSec = durationSecOf(info); // 歌曲真实时长，用于校验实际码率
 
     var live = all.filter(function (c) { return !isCooling(c.si, platform, c.target); });
     var cands = (live.length ? live : all).slice();
@@ -454,7 +477,7 @@ var BUILD_META = {};
           // 只在「明确失败」时才拒绝：HTTP>=400、返回 HTML、返回 JSON 错误。
           // 超时 / 网络异常一律放行——QQ、酷我 CDN 对 Range 请求经常慢或不支持，
           // 若把超时当失败会把好链接误杀（实测比单挂星澜还差就是这个原因）。
-          return probe(url, CONFIG.verifyTimeout, c.target).then(function (ok) {
+          return probe(url, CONFIG.verifyTimeout, c.target, durSec).then(function (ok) {
             if (!ok) throw new Error('探活失败');
             return url;
           });
