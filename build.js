@@ -221,12 +221,17 @@ async function nextVersion(offline) {
   const includeAll = has('--all');
   const only = arg('--only');
   const isPrivate = has('--private');
+  const isLite = has('--lite');
 
   // 默认用脱敏版（sources/）；--private 时这两个改用 sources-private/ 的原版（含卡密）
   const PRIV_IDS = { qixian: 1, changqing2: 1 };
   let base = ROSTER.map(s =>
     (isPrivate && PRIV_IDS[s.id]) ? Object.assign({}, s, { dir: 'sources-private' }) : s
   );
+  if (isLite) {
+    const ids = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'tools', 'lite-ids.json'), 'utf8')));
+    base = base.filter(s => ids.has(s.id));
+  }
   let picked = only ? base.filter(s => only.split(',').includes(s.id)) : base.slice();
   if (!picked.length) throw new Error('--only 没有匹配到任何子源');
 
@@ -289,8 +294,9 @@ async function nextVersion(offline) {
   const payload = 'var SOURCES = [\n' + blocks.join(',\n') + '\n];';
   let out = withMeta.replace('/*__SOURCES__*/', () => payload);
   if (isPrivate) out = out.replace('@name 青鸟 v', '@name 青鸟私享 v');
+  if (isLite) out = out.replace('@name 青鸟 v', '@name 青鸟精简 v');
 
-  const distPath = path.join(DIST_DIR, isPrivate ? 'qingniao-private.js' : 'lx-merge.js');
+  const distPath = path.join(DIST_DIR, isPrivate ? 'qingniao-private.js' : isLite ? 'qingniao-lite.js' : 'lx-merge.js');
   fs.writeFileSync(distPath, out, 'utf8');
 
   // ---------- 版本清单（在线更新提示用） ----------

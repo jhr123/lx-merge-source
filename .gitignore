@@ -20,3 +20,5 @@ tools/_bench-bundle.js
 test/diagnose-bundle.js
 test/fixture*.js
 test/ck-*.js
+
+.gist-private.json
