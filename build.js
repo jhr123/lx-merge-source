@@ -98,6 +98,10 @@ const ROSTER = [
   { id: 'kuwocar',     name: '酷我车机版',    file: 'kuwocar.js',     url: null },
   { id: 'mygo',        name: 'MyGO',          file: 'mygo.js',        url: null },
   { id: 'hywg',        name: 'HYW刚毅',       file: 'hywg.js',        url: null },
+
+  // guoyue2010/lxmusic- V260907 里唯一两个「新后端」的源（其余都是已有源的同族马甲）
+  { id: 'gdstudio',    name: 'gdstudio',      file: 'gdstudio.js',    url: null },
+  { id: 'shouji2',     name: '收集聚合',      file: 'shouji2.js',     url: null },
 ];
 
 function arg(name) {

@@ -49,7 +49,7 @@ var CONFIG = {
   // 成功直链缓存时长（毫秒）
   cacheTtlMs: 600000,
   // 等待子源异步初始化的上限（毫秒）
-  initWait: 700,
+  initWait: 1200,
 
   // 子源优先级，靠前的先试。留空按音质匹配度排。
   order: ['xinglan', 'jiexiang', 'xinghai', 'qixian', 'huibi', 'kulao', 'doubao', 'xigua'],
@@ -70,6 +70,8 @@ var CONFIG = {
   // 在线更新提示：启动后比对版本，有新版就通过洛雪的 updateAlert 弹一次提示。
   // 留空则关闭。
   updateUrl: 'https://raw.githubusercontent.com/jhr123/lx-merge-source/build/version.json',
+  // 音质兜底：请求的档位所有源都失败时，自动退到相邻档位再试（128k↔320k↔flac）
+  qualityFallback: true,
   // 打开后会把每个子源的加载情况挂到 globalThis.__lxMergeSubs，方便排查
   debug: false,
 };
@@ -477,14 +479,41 @@ var BUILD_META = {};
       var k = ckey(source, musicInfo, q);
       var hit = cache.get(k);
       if (hit && hit.exp > Date.now()) return Promise.resolve(hit.url);
-      return resolveOne(source, musicInfo, q).then(function (url) {
-        cache.set(k, { url: url, exp: Date.now() + CONFIG.cacheTtlMs });
-        if (cache.size > 300) {
-          var first = cache.keys().next();
-          if (!first.done) cache.delete(first.value);
-        }
-        return url;
-      });
+
+      // 音质兜底链：先用请求档位，全挂了再退相邻档位。
+      // 目的：用户要「标准(128k)」但所有源的 128k 都挂了时，320k/flac 往往还能用，
+      // 播出来总比直接报失败强。
+      var chain = [q];
+      if (CONFIG.qualityFallback && CONFIG.allowDowngrade) {
+        var alt = q === '128k' || q === '192k' ? ['320k', 'flac']
+          : q === '320k' ? ['flac', '128k']
+            : q === 'flac' ? ['320k', 'flac24bit']
+              : ['flac', '320k']; // hires/atmos/master 等高档失败时退到 flac
+        for (var ci = 0; ci < alt.length; ci++) if (chain.indexOf(alt[ci]) < 0) chain.push(alt[ci]);
+      }
+
+      var t0 = Date.now();
+      var lastErr = null;
+      function attempt(i) {
+        if (i >= chain.length) return Promise.reject(lastErr || new Error('全部音质档均失败'));
+        var spent = Date.now() - t0;
+        // 总时长接近上限且已经试过至少一档时，不再续试，避免无限拖
+        if (i > 0 && spent > CONFIG.deadline - 4000) return Promise.reject(lastErr);
+        return resolveOne(source, musicInfo, chain[i]).then(function (url) {
+          cache.set(ckey(source, musicInfo, q), { url: url, exp: Date.now() + CONFIG.cacheTtlMs });
+          cache.set(ckey(source, musicInfo, chain[i]), { url: url, exp: Date.now() + CONFIG.cacheTtlMs });
+          if (cache.size > 300) {
+            var first = cache.keys().next();
+            if (!first.done) cache.delete(first.value);
+          }
+          if (i > 0) console.log('[lx-merge] ' + source + ' ' + q + ' 失败，已降级到 ' + chain[i]);
+          return url;
+        }).catch(function (e) {
+          lastErr = e;
+          return attempt(i + 1);
+        });
+      }
+      return attempt(0);
     });
 
     HOST.send(EVENT_NAMES.inited, { status: true, openDevTools: false, sources: out });

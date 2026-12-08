@@ -1,7 +1,7 @@
 {
-  "version": "1.1.14",
-  "builtAt": "2026-12-08 07:58:51Z",
-  "sizeKB": 1064.3,
+  "version": "1.1.16",
+  "builtAt": "2026-12-08 08:14:30Z",
+  "sizeKB": 1077.6,
   "sources": [
     {
       "id": "xinglan",
@@ -176,42 +176,42 @@
     {
       "id": "xinlan",
       "name": "新澜公益",
-      "kb": 4.5
+      "kb": 4.6
     },
     {
       "id": "shoujijuhe",
       "name": "手机聚合API",
-      "kb": 2.5
+      "kb": 2.6
     },
     {
       "id": "duopingtai",
       "name": "多平台聚合",
-      "kb": 6.1
+      "kb": 6.4
     },
     {
       "id": "jisuwending",
       "name": "极速稳定",
-      "kb": 2.9
+      "kb": 3
     },
     {
       "id": "tzb",
       "name": "TZB独家",
-      "kb": 4.9
+      "kb": 5.1
     },
     {
       "id": "tingyin",
       "name": "听音",
-      "kb": 7.9
+      "kb": 8.1
     },
     {
       "id": "changqing2",
       "name": "长青核心",
-      "kb": 11.1
+      "kb": 11.4
     },
     {
       "id": "xiyuan",
       "name": "惜缘",
-      "kb": 2.2
+      "kb": 2.3
     },
     {
       "id": "yiyin",
@@ -226,54 +226,64 @@
     {
       "id": "yibai6",
       "name": "yibai酷我v6",
-      "kb": 1.9
+      "kb": 2
     },
     {
       "id": "yueluo",
       "name": "月落",
-      "kb": 1.9
+      "kb": 2
     },
     {
       "id": "bimiao",
       "name": "bimiao",
-      "kb": 4.1
+      "kb": 4.2
     },
     {
       "id": "ciallo",
       "name": "Ciallo",
-      "kb": 5
+      "kb": 5.2
     },
     {
       "id": "xiguatang",
       "name": "西瓜糖",
-      "kb": 2.3
+      "kb": 2.4
     },
     {
       "id": "kuwomobile",
       "name": "酷我手机版",
-      "kb": 1.8
+      "kb": 1.9
     },
     {
       "id": "kuwocar",
       "name": "酷我车机版",
-      "kb": 1.8
+      "kb": 1.9
     },
     {
       "id": "mygo",
       "name": "MyGO",
-      "kb": 4.8
+      "kb": 4.9
     },
     {
       "id": "hywg",
       "name": "HYW刚毅",
-      "kb": 5.3
+      "kb": 5.4
+    },
+    {
+      "id": "gdstudio",
+      "name": "gdstudio",
+      "kb": 8.5
+    },
+    {
+      "id": "shouji2",
+      "name": "收集聚合",
+      "kb": 2.9
     }
   ],
   "healthUpdatedAt": null,
   "updateUrl": "https://cdn.jsdelivr.net/gh/jhr123/lx-merge-source@build/lx-merge.js",
   "stableUrl": "https://cdn.jsdelivr.net/gh/jhr123/lx-merge-source@build/lx-merge.js",
   "rawUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
-  "versionedUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/v1.1.14/lx-merge.js",
+  "versionedUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/v1.1.16/lx-merge.js",
   "purgeUrls": [
     "https://purge.jsdelivr.net/gh/jhr123/lx-merge-source@build/lx-merge.js",
     "https://purge.jsdelivr.net/gh/jhr123/lx-merge-source@build/version.json"
