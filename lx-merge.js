@@ -1,7 +1,7 @@
 /*!
- * @name 青鸟 v1.1.26
+ * @name 青鸟 v1.1.29
  * @description 65 个公开洛雪音源合一，按音质分档抢链、实测优先级调度、失败自动换源；QQ/网易/酷狗/酷我/咪咕 全平台
- * @version 1.1.26
+ * @version 1.1.29
  * @author lx-merge builder
  * @license MIT
  *
@@ -79,7 +79,7 @@ var CONFIG = {
 };
 
 // 由 build.js 自动写入：版本号、构建时间、本次打包的子源
-var BUILD_META = {"version":"1.1.26","builtAt":"2026-12-08 08:37:12Z","sources":["xinglan","jiexiang","xinghai","q1010","yuningxi","qdy","changqing","qingliang","feichangdao","helloworld","suyin","huanyin","hyw","huibq","qixian","huibi","kulao","doubao","yuxi","xigua","anne","nya","wuming","zhizun","monster","zicheng","ikunhk","feimao","nianxin","aya","wending","tf1","tf2","badao","xinlan","shoujijuhe","duopingtai","jisuwending","tzb","tingyin","changqing2","xiyuan","yiyin","yibai4","yibai6","yueluo","bimiao","ciallo","xiguatang","kuwomobile","kuwocar","mygo","hywg","gdstudio","shouji2","hyw2","jinji","mystery","kxh","luoxue","hei","duli","fish2","juhe5","quandou"]};
+var BUILD_META = {"version":"1.1.29","builtAt":"2026-12-08 08:42:42Z","sources":["xinglan","jiexiang","xinghai","q1010","yuningxi","qdy","changqing","qingliang","feichangdao","helloworld","suyin","huanyin","hyw","huibq","qixian","huibi","kulao","doubao","yuxi","xigua","anne","nya","wuming","zhizun","monster","zicheng","ikunhk","feimao","nianxin","aya","wending","tf1","tf2","badao","xinlan","shoujijuhe","duopingtai","jisuwending","tzb","tingyin","changqing2","xiyuan","yiyin","yibai4","yibai6","yueluo","bimiao","ciallo","xiguatang","kuwomobile","kuwocar","mygo","hywg","gdstudio","shouji2","hyw2","jinji","mystery","kxh","luoxue","hei","duli","fish2","juhe5","quandou"]};
 
 var SOURCES = [
   {
