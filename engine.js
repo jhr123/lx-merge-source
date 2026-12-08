@@ -32,13 +32,13 @@ var CONFIG = {
   txCookie: '',
 
   // 同平台同时并发抢链的子源数量
-  concurrency: 6,
+  concurrency: 8,
   // 单个子源取链超时（毫秒）
   // 注意：子源内部自己会串行/并发跑多条后端，耗时经常 8~12 秒。
   // 这里必须比子源内部超时更长，否则会被外层提前掐死（实测 6000 会误杀 wy/kg）。
-  timeout: 15000,
+  timeout: 11000,
   // 整次取链的硬上限（毫秒）。多档叠加时可能拖很久，超过这个就报错收手。
-  deadline: 30000,
+  deadline: 22000,
   // 拿到直链后是否发一次 Range 请求探活（能过滤死链和试听片段，但多一次请求）
   verify: true,
   verifyTimeout: 3000,
@@ -53,6 +53,14 @@ var CONFIG = {
 
   // 子源优先级，靠前的先试。留空按音质匹配度排。
   order: ['xinglan', 'jiexiang', 'xinghai', 'qixian', 'huibi', 'kulao', 'doubao', 'xigua'],
+  // 按平台指定优先源：酷我把专用小源排前面（它们更快），避免被大聚合源拖慢
+  platformOrder: {
+    kw: ['kuwomobile', 'kuwocar', 'yibai6', 'yibai4', 'xinglan', 'qixian', 'huibi', 'kulao'],
+    wy: ['xinglan', 'xinghai', 'jiexiang', 'qixian', 'huibi', 'doubao', 'yuxi'],
+    kg: ['xinglan', 'jiexiang', 'xinghai', 'kulao', 'doubao', 'xinglan'],
+    tx: ['xinglan', 'jiexiang', 'qixian', 'huibi', 'doubao', 'xinghai'],
+    mg: ['xinglan', 'xinghai', 'jiexiang', 'qixian', 'doubao'],
+  },
   // 禁用的子源，例如 ['q1010']
   disable: [],
   // 各平台音质上限，例如 { mg: 'flac' } 表示咪咕最高只报 flac
@@ -66,7 +74,7 @@ var CONFIG = {
   allowDowngrade: true,
   // 降级宽限：高音质档起跑后等多久还没结果，才放低音质档一起抢（毫秒）。
   // 设太小会让「快但只有 128k」的源抢在「慢但能出 flac」的源前面。
-  downgradeAfter: 1500,
+  downgradeAfter: 900,
   // 在线更新提示：启动后比对版本，有新版就通过洛雪的 updateAlert 弹一次提示。
   // 留空则关闭。
   updateUrl: 'https://raw.githubusercontent.com/jhr123/lx-merge-source/build/version.json',
@@ -204,6 +212,8 @@ var BUILD_META = {};
   function candidatesFor(platform, q) {
     var m = merged[platform];
     if (!m) return [];
+    // 优先用「平台专属顺序」，没有就退回全局 order
+    var ordList = (CONFIG.platformOrder && CONFIG.platformOrder[platform]) || CONFIG.order;
     var want = rank(q);
     var list = [];
     for (var i = 0; i < m.subs.length; i++) {
@@ -217,7 +227,7 @@ var BUILD_META = {};
         if (r > best) best = r;
       }
       var exact = decl.indexOf(q) >= 0;
-      var ord = CONFIG.order.indexOf(sub.id);
+      var ord = ordList.indexOf(sub.id);
       list.push({
         si: si,
         exact: exact,
@@ -226,7 +236,7 @@ var BUILD_META = {};
         ord: ord < 0 ? 999 : ord,
       });
     }
-    var useOrder = CONFIG.order.length > 0;
+    var useOrder = ordList.length > 0;
     list.sort(function (a, b) {
       if (useOrder && a.ord !== b.ord) return a.ord - b.ord;
       return b.score - a.score;
