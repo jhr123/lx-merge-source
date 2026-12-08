@@ -1,0 +1,86 @@
+[
+  {
+    "name": "安妮独家音源 v5.js",
+    "file": "D:\\DSH_Workspace\\lx-merge\\candidates2\\y_2aa09ac3.js",
+    "kb": 6.8,
+    "covered": 4,
+    "maxQ": "master"
+  },
+  {
+    "name": "nya.js",
+    "file": "D:\\DSH_Workspace\\lx-merge\\candidates2\\y_5e8e3a10.js",
+    "kb": 4.4,
+    "covered": 4,
+    "maxQ": "flac24bit"
+  },
+  {
+    "name": "無名v0.0.3.js",
+    "file": "D:\\DSH_Workspace\\lx-merge\\candidates2\\y_42393663.js",
+    "kb": 6.4,
+    "covered": 4,
+    "maxQ": "flac24bit"
+  },
+  {
+    "name": "zhizun.js",
+    "file": "D:\\DSH_Workspace\\lx-merge\\candidates2\\y_026cdaa0.js",
+    "kb": 9.9,
+    "covered": 4,
+    "maxQ": "flac24bit"
+  },
+  {
+    "name": "monster.js",
+    "file": "D:\\DSH_Workspace\\lx-merge\\candidates2\\y_7f1805ad.js",
+    "kb": 11.1,
+    "covered": 4,
+    "maxQ": "flac24bit"
+  },
+  {
+    "name": "梓澄公益音源二代v1.2.3.4.5.js",
+    "file": "D:\\DSH_Workspace\\lx-merge\\candidates2\\y_af55edb6.js",
+    "kb": 2.9,
+    "covered": 4,
+    "maxQ": "flac"
+  },
+  {
+    "name": "ikun音源（中国香港服务器）v1.0.1.js",
+    "file": "D:\\DSH_Workspace\\lx-merge\\candidates2\\y_7c8c8e52.js",
+    "kb": 7.7,
+    "covered": 4,
+    "maxQ": "flac"
+  },
+  {
+    "name": "肥猫不肥.js",
+    "file": "D:\\DSH_Workspace\\lx-merge\\candidates2\\y_b0c149e3.js",
+    "kb": 8.9,
+    "covered": 4,
+    "maxQ": "flac"
+  },
+  {
+    "name": "念心音源 v1.0.2.js",
+    "file": "D:\\DSH_Workspace\\lx-merge\\candidates2\\y_61bee4ef.js",
+    "kb": 26,
+    "covered": 4,
+    "maxQ": "flac"
+  },
+  {
+    "name": "aya音源v1.0.2（QQ无下载）.js",
+    "file": "D:\\DSH_Workspace\\lx-merge\\candidates2\\y_83c631ad.js",
+    "kb": 51.6,
+    "covered": 3,
+    "maxQ": "master"
+  },
+  {
+    "name": "稳定版音源 v1.0.3.js",
+    "file": "D:\\DSH_Workspace\\lx-merge\\candidates2\\y_40b8ab6f.js",
+    "kb": 4.1,
+    "covered": 3,
+    "maxQ": "flac24bit"
+  },
+  {
+    "name": "统一音乐源.js",
+    "file": "D:\\DSH_Workspace\\lx-merge\\candidates2\\y_6f88ef68.js",
+    "kb": 9,
+    "covered": 2,
+    "maxQ": "flac"
+  }
+]

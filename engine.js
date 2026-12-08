@@ -37,7 +37,7 @@ var CONFIG = {
   // 这里必须比子源内部超时更长，否则会被外层提前掐死（实测 6000 会误杀 wy/kg）。
   timeout: 15000,
   // 整次取链的硬上限（毫秒）。多档叠加时可能拖很久，超过这个就报错收手。
-  deadline: 20000,
+  deadline: 30000,
   // 拿到直链后是否发一次 Range 请求探活（能过滤死链和试听片段，但多一次请求）
   verify: true,
   verifyTimeout: 3000,
@@ -48,18 +48,18 @@ var CONFIG = {
   // 成功直链缓存时长（毫秒）
   cacheTtlMs: 600000,
   // 等待子源异步初始化的上限（毫秒）
-  initWait: 2000,
+  initWait: 700,
 
   // 子源优先级，靠前的先试。留空按音质匹配度排。
-  order: [],
+  order: ['xinglan', 'jiexiang', 'xinghai', 'qixian', 'huibi', 'kulao', 'doubao', 'xigua'],
   // 禁用的子源，例如 ['q1010']
   disable: [],
   // 各平台音质上限，例如 { mg: 'flac' } 表示咪咕最高只报 flac
   maxQuality: {},
   // 只保留这些平台。子源里混着 bili/ytb/xm/local/qsvip 之类，
   // 不白名单过滤会把音源列表搞得很乱（local 甚至是个空音质表）。
-  // 想要汽水就留着 'qs'，不需要就删掉。
-  platforms: ['tx', 'wy', 'kg', 'kw', 'mg', 'qs'],
+  // 汽水(qs)已移除：唯一供给源星海汽水主线路 fetch failed、备用线路日额度耗尽。
+  platforms: ['tx', 'wy', 'kg', 'kw', 'mg'],
   // 允许降级：请求 hires 但没人能出 hires 时，退而求其次给 flac/320k。
   // 想「宁可失败也不要低音质」就改成 false。
   allowDowngrade: true,
@@ -267,7 +267,7 @@ var BUILD_META = {};
       var timer = setTimeout(function () {
         if (done) return;
         done = true;
-        resolve(true); // 探活超时按可用处理，不阻塞播放
+        resolve(true); // 超时视为可用：CDN 慢不代表链接死，宁可放行也别误杀
       }, timeout);
       try {
         request(url, {
@@ -278,7 +278,7 @@ var BUILD_META = {};
           if (done) return;
           done = true;
           clearTimeout(timer);
-          if (err) return resolve(true);
+          if (err) return resolve(true); // 网络异常无法判定，放行
           var code = (res && res.statusCode) || 0;
           if (code >= 400) return resolve(false);
           var body = res && res.body;
@@ -398,7 +398,14 @@ var BUILD_META = {};
           if (/[?&](id|mid|hash|rid|songmid)=undefined/i.test(url)) {
             throw new Error('直链含 undefined 占位符');
           }
+          // 网易 song/media/outer/url 接口已下线，返回的是 HTML 页面而不是音频
+          if (/music\.163\.com\/song\/media\/outer\/url/i.test(url)) {
+            throw new Error('网易外链接口已下线');
+          }
           if (!CONFIG.verify) return url;
+          // 只在「明确失败」时才拒绝：HTTP>=400、返回 HTML、返回 JSON 错误。
+          // 超时 / 网络异常一律放行——QQ、酷我 CDN 对 Range 请求经常慢或不支持，
+          // 若把超时当失败会把好链接误杀（实测比单挂星澜还差就是这个原因）。
           return probe(url, CONFIG.verifyTimeout).then(function (ok) {
             if (!ok) throw new Error('探活失败');
             return url;

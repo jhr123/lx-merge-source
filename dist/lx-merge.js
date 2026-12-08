@@ -37,7 +37,7 @@ var CONFIG = {
   // 这里必须比子源内部超时更长，否则会被外层提前掐死（实测 6000 会误杀 wy/kg）。
   timeout: 15000,
   // 整次取链的硬上限（毫秒）。多档叠加时可能拖很久，超过这个就报错收手。
-  deadline: 20000,
+  deadline: 30000,
   // 拿到直链后是否发一次 Range 请求探活（能过滤死链和试听片段，但多一次请求）
   verify: true,
   verifyTimeout: 3000,
@@ -48,18 +48,18 @@ var CONFIG = {
   // 成功直链缓存时长（毫秒）
   cacheTtlMs: 600000,
   // 等待子源异步初始化的上限（毫秒）
-  initWait: 2000,
+  initWait: 700,
 
   // 子源优先级，靠前的先试。留空按音质匹配度排。
-  order: [],
+  order: ['xinglan', 'jiexiang', 'xinghai', 'qixian', 'huibi', 'kulao', 'doubao', 'xigua'],
   // 禁用的子源，例如 ['q1010']
   disable: [],
   // 各平台音质上限，例如 { mg: 'flac' } 表示咪咕最高只报 flac
   maxQuality: {},
   // 只保留这些平台。子源里混着 bili/ytb/xm/local/qsvip 之类，
   // 不白名单过滤会把音源列表搞得很乱（local 甚至是个空音质表）。
-  // 想要汽水就留着 'qs'，不需要就删掉。
-  platforms: ['tx', 'wy', 'kg', 'kw', 'mg', 'qs'],
+  // 汽水(qs)已移除：唯一供给源星海汽水主线路 fetch failed、备用线路日额度耗尽。
+  platforms: ['tx', 'wy', 'kg', 'kw', 'mg'],
   // 允许降级：请求 hires 但没人能出 hires 时，退而求其次给 flac/320k。
   // 想「宁可失败也不要低音质」就改成 false。
   allowDowngrade: true,
@@ -74,7 +74,7 @@ var CONFIG = {
 };
 
 // 由 build.js 自动写入：版本号、构建时间、本次打包的子源
-var BUILD_META = {"version":"1.1.20261208","builtAt":"2026-12-08 07:13:27Z","sources":["xinglan","jiexiang","xinghai","q1010","yuningxi","qdy","changqing","qingliang","feichangdao","helloworld","suyin","huanyin","hyw","huibq","qixian","huibi","kulao","doubao","yuxi","xigua"]};
+var BUILD_META = {"version":"1.1.20261208","builtAt":"2026-12-08 07:31:01Z","sources":["xinglan","jiexiang","xinghai","q1010","yuningxi","qdy","changqing","qingliang","feichangdao","helloworld","suyin","huanyin","hyw","huibq","qixian","huibi","kulao","doubao","yuxi","xigua","anne","nya","wuming","zhizun","monster","zicheng","ikunhk","feimao","nianxin","aya","wending"]};
 
 var SOURCES = [
   {
@@ -15722,6 +15722,1495 @@ console.log('[西瓜聚合源] v1.40 已就绪 - 聚合星海/溯音/CHKSZ/长�
 
 /* ===== END xigua ===== */
     },
+  },
+  {
+    id: "anne",
+    name: "安妮独家",
+    fn: function (globalThis, document) {
+/* ===== BEGIN anne (安妮独家) ===== */
+/*!
+ * @name 安妮独家音源
+ * @description 公益api收集整理by电狗，QQ群912385038
+ * @version v5
+ * @author 
+ */
+
+const CHANGQING_API = "https://musicserver.haitangw.cc/v1/music/resolve-url"
+const CHANGQING_QUALITY_MAP = {
+    "kg": {
+        "128k": "standard",
+        "320k": "exhigh",
+        "flac": "lossless",
+        "flac24bit": "hires",
+        "atmos": "atmos",
+        "master": "clear"
+    },
+    "tx": {
+        "128k": "standard",
+        "320k": "exhigh",
+        "flac": "lossless",
+        "flac24bit": "lossless",
+        "hires": "lossless"
+    }
+}
+
+const QUALITY_MAP_KW = {
+    "128k": "128kmp3",
+    "320k": "320kmp3",
+    "flac": "2000kflac",
+    "flac24bit": "4000kflac"
+}
+const API_CONFIG_KW = {
+    baseUrl: "http://nmobi.kuwo.cn/mobi.s",
+    source: "kwplayerhd_ar_4.3.0.8_tianbao_T1A_qirui.apk"
+}
+
+const NETEASE_API_URL = "https://c.wwwweb.top/music/url"
+const NETEASE_LEVEL_MAP = {
+    "128k": "128k",
+    "192k": "128k",
+    "320k": "320k",
+    "flac": "flac",
+    "flac24bit": "flac24bit",
+    "hires": "hires",
+    "jyeffect": "hires",
+    "sky": "atmos",
+    "jymaster": "master"
+}
+
+const MUSIC_QUALITY = {
+    "kg": ["128k", "320k", "flac", "flac24bit", "atmos", "master"],
+    "tx": ["128k", "320k", "flac", "flac24bit", "hires"],
+    "kw": ["128k", "320k", "flac", "flac24bit"],
+    "wy": ["128k", "192k", "320k", "flac", "flac24bit", "hires", "jyeffect", "sky", "jymaster"]
+}
+
+const {EVENT_NAMES, request, on, send, env, version} = globalThis.lx
+
+const httpFetch = (url, options) => {
+    return new Promise((resolve, reject) => {
+        request(url, options, (err, resp, body) => {
+            if (err) return reject(err)
+            resp.body = body
+            resolve(resp)
+        })
+    })
+}
+
+const getKugouUrl = async (musicInfo, quality) => {
+    const hash = musicInfo.SQFileHash || musicInfo.HQFileHash || musicInfo.FileHash || musicInfo.hash || musicInfo.songmid
+    if (!hash) throw new Error("无法找到歌曲标识符")
+
+    const level = CHANGQING_QUALITY_MAP.kg[quality] || "lossless"
+
+    // 长青SVIP解析接口 - POST JSON
+    const resp = await httpFetch(CHANGQING_API, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36",
+            "Accept": "application/json"
+        },
+        body: {
+            source: "kg",
+            rid: hash,
+            level: level
+        },
+        timeout: 8000
+    })
+
+    const body = typeof resp.body === 'string' ? JSON.parse(resp.body) : resp.body
+    if (body.code === 0 && body.data?.url) {
+        return body.data.url
+    }
+    throw new Error(body.message || `获取失败 (code: ${body.code})`)
+}
+
+const getQQUrl = async (musicInfo, quality) => {
+    const songMid = musicInfo.songmid
+    if (!songMid) throw new Error("缺少songmid")
+
+    const level = CHANGQING_QUALITY_MAP.tx[quality] || "lossless"
+
+    // 长青SVIP解析接口 - POST JSON
+    const resp = await httpFetch(CHANGQING_API, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36",
+            "Accept": "application/json"
+        },
+        body: {
+            source: "tx",
+            rid: songMid,
+            level: level
+        },
+        timeout: 8000
+    })
+
+    const body = typeof resp.body === 'string' ? JSON.parse(resp.body) : resp.body
+    if (body.code === 0 && body.data?.url) {
+        return body.data.url
+    }
+    throw new Error(body.message || `获取失败 (code: ${body.code})`)
+}
+
+const getKWUrl = async (musicInfo, quality) => {
+    const rid = musicInfo.rid || musicInfo.hash || musicInfo.songId || musicInfo.id || musicInfo.songmid
+    if (!rid) throw new Error("缺少歌曲ID")
+    const br = QUALITY_MAP_KW[quality]
+    if (!br) throw new Error("不支持的音质")
+    const params = {
+        f: "web",
+        user: "0",
+        source: API_CONFIG_KW.source,
+        type: "convert_url_with_sign",
+        rid: rid,
+        br: br
+    }
+    const queryString = Object.keys(params).map(k => `${k}=${encodeURIComponent(params[k])}`).join("&")
+    const url = `${API_CONFIG_KW.baseUrl}?${queryString}`
+    const resp = await httpFetch(url, {
+        method: "GET",
+        timeout: 15000,
+        headers: { "User-Agent": "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36" }
+    })
+    const body = typeof resp.body === 'string' ? JSON.parse(resp.body) : resp.body
+    if (body.code === 200 && body.data?.url) {
+        return body.data.url
+    }
+    throw new Error(body.msg || `获取失败 (code: ${body.code})`)
+}
+
+const getWyUrl = async (musicInfo, quality) => {
+    const songId = musicInfo.songmid || musicInfo.id || musicInfo.hash
+    if (!songId) throw new Error("缺少歌曲ID")
+    const level = NETEASE_LEVEL_MAP[quality] || "flac"
+    const requestResp = await httpFetch(NETEASE_API_URL, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "User-Agent": `${env ? `lx-music-${env}/${version}` : `lx-music-request/${version}`}`,
+        },
+        body: {
+            source: "wy",
+            musicId: songId,
+            quality: level,
+        },
+        follow_max: 5,
+    })
+    const {body} = requestResp
+    if (!body || isNaN(Number(body.code))) throw new Error("unknow error")
+    switch (body.code) {
+        case 200:
+            return body.url
+        case 403:
+            throw new Error("鉴权失败")
+        case 429:
+            throw new Error("请求过速")
+        case 500:
+            throw new Error(`获取URL失败, ${body.message ?? "未知错误"}`)
+        default:
+            throw new Error(body.message ?? "未知错误")
+    }
+}
+
+const handleRequest = async (source, musicInfo, quality) => {
+    if (source === "kg" || source === "kugou") {
+        return await getKugouUrl(musicInfo, quality)
+    }
+    if (source === "tx") {
+        return await getQQUrl(musicInfo, quality)
+    }
+    if (source === "kw") {
+        return await getKWUrl(musicInfo, quality)
+    }
+    if (source === "wy") {
+        return await getWyUrl(musicInfo, quality)
+    }
+    throw new Error("不支持的音源")
+}
+
+const sources = {}
+Object.keys(MUSIC_QUALITY).forEach(key => {
+    sources[key] = {
+        name: key,
+        type: "music",
+        actions: ["musicUrl"],
+        qualitys: MUSIC_QUALITY[key]
+    }
+})
+
+on(EVENT_NAMES.request, ({action, source, info}) => {
+    if (action === "musicUrl") {
+        return handleRequest(source, info.musicInfo, info.type)
+            .then(data => Promise.resolve(data))
+            .catch(err => {
+                console.error("[音源错误]", err.message)
+                return Promise.reject(err)
+            })
+    }
+    return Promise.reject("不支持的操作")
+})
+
+send(EVENT_NAMES.inited, {
+    status: true,
+    openDevTools: false,
+    sources: sources
+})
+
+/* ===== END anne ===== */
+    },
+  },
+  {
+    id: "nya",
+    name: "nya",
+    fn: function (globalThis, document) {
+/* ===== BEGIN nya (nya) ===== */
+/*!
+ * @name 示例音源
+ * @description Nya~
+ * @version 0.0.1
+ * @author 
+ * @repository https://github.com/lxmusics/lx-music-api-server
+ */
+
+// 是否开启开发模式
+const DEV_ENABLE = false
+// 服务端地址
+const API_URL = "http://103.40.13.21:9866"
+// 服务端配置的请求key
+const API_KEY = "nya"
+// 音质配置(key为音源名称,不要乱填.如果你账号为VIP可以填写到hires)
+// 全部的支持值: ['128k', '320k', 'flac', 'flac24bit']
+const MUSIC_QUALITY = JSON.parse('{"kw":["128k","320k","flac","flac24bit"],"kg":["128k"],"tx":["128k","320k","flac","flac24bit"],"wy":["128k","320k","flac","flac24bit"],"mg":["128k"]}')
+// 音源配置(默认为自动生成,可以修改为手动)
+const MUSIC_SOURCE = Object.keys(MUSIC_QUALITY)
+
+/**
+ * 下面的东西就不要修改了
+ */
+const { EVENT_NAMES, request, on, send, utils, env, version } = globalThis.lx
+
+/**
+ * URL请求
+ *
+ * @param {string} url - 请求的地址
+ * @param {object} options - 请求的配置文件
+ * @return {Promise} 携带响应体的Promise对象
+ */
+const httpFetch = (url, options = { method: 'GET' }) => {
+  return new Promise((resolve, reject) => {
+    console.log('--- start --- ' + url)
+    request(url, options, (err, resp) => {
+      if (err) return reject(err)
+      console.log('API Response: ', resp)
+      resolve(resp)
+    })
+  })
+}
+
+/**
+ * 
+ * @param {string} source - 音源
+ * @param {object} musicInfo - 歌曲信息
+ * @param {string} quality - 音质
+ * @returns {Promise<string>} - 歌曲播放链接
+ * @throws {Error} - 错误消息
+ */
+const handleGetMusicUrl = async (source, musicInfo, quality) => {
+  const songId = musicInfo.hash ?? musicInfo.songmid
+
+  const request = await httpFetch(`${API_URL}/url/${source}/${songId}/${quality}`, {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': `${env ? `lx-music-${env}/${version}` : `lx-music-request/${version}`}`,
+      'X-Request-Key': API_KEY,
+    },
+    follow_max: 5,
+  })
+  const { body } = request
+
+  if (!body || isNaN(Number(body.code))) throw new Error('unknow error')
+  if (env != 'mobile') console.groupEnd()
+  switch (body.code) {
+    case 0:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) success, URL: ${body.data}`)
+      return body.data
+    case 1:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed: ip被封禁`)
+      throw new Error('block ip')
+    case 2:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, ${body.msg}`)
+      throw new Error('get music url failed')
+    case 4:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, 远程服务器错误`)
+      throw new Error('internal server error')
+    case 5:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, 请求过于频繁，请休息一下吧`)
+      throw new Error('too many requests')
+    case 6:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, 请求参数错误`)
+      throw new Error('param error')
+    default:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, ${body.msg ? body.msg : 'unknow error'}`)
+      throw new Error(body.msg ?? 'unknow error')
+  }
+}
+
+// 生成歌曲信息
+const musicSources = {}
+MUSIC_SOURCE.forEach(item => {
+  musicSources[item] = {
+    name: item,
+    type: 'music',
+    actions: ['musicUrl'],
+    qualitys: MUSIC_QUALITY[item],
+  }
+})
+
+// 监听 LX Music 请求事件
+on(EVENT_NAMES.request, ({ action, source, info }) => {
+  switch (action) {
+    case 'musicUrl':
+      if (env != 'mobile') {
+        console.group(`Handle Action(musicUrl)`)
+        console.log('source', source)
+        console.log('quality', info.type)
+        console.log('musicInfo', info.musicInfo)
+      } else {
+        console.log(`Handle Action(musicUrl)`)
+        console.log('source', source)
+        console.log('quality', info.type)
+        console.log('musicInfo', info.musicInfo)
+      }
+      return handleGetMusicUrl(source, info.musicInfo, info.type)
+        .then(data => Promise.resolve(data))
+        .catch(err => Promise.reject(err))
+    default:
+      console.error(`action(${action}) not support`)
+      return Promise.reject('action not support')
+  }
+})
+
+// 向 LX Music 发送初始化成功事件
+send(EVENT_NAMES.inited, { status: true, openDevTools: DEV_ENABLE, sources: musicSources })
+
+/* ===== END nya ===== */
+    },
+  },
+  {
+    id: "wuming",
+    name: "無名",
+    fn: function (globalThis, document) {
+/* ===== BEGIN wuming (無名) ===== */
+/*!
+ * @name 無名
+ * @description 不惊扰别人的宁静，就是慈悲；不伤害别人的自尊，就是善良 无云控，纯本地
+ * @version v0.0.3
+ * @author helloplhm-qwq
+ *
+ *
+ */(()=>{"use strict";const{EVENT_NAMES:e,on:r,send:t,request:n,utils:o,version:a}=globalThis.lx,s={buffer:{from:o.buffer.from,bufToString:o.buffer.bufToString},crypto:{aesEncrypt:o.crypto.aesEncrypt,md5:o.crypto.md5,randomBytes:o.crypto.randomBytes,rsaEncrypt:o.crypto.rsaEncrypt}},l={"128k":"128kmp3","320k":"320kmp3",flac:"2000kflac",flac24bit:"4000kflac"},d=e=>s.crypto.md5(e);var i,A,u,p;i=e=>(""+e).replace(/[^\d.]+/g,e=>"."+(e.replace(/[\W_]+/,"").toUpperCase().charCodeAt(0)-65536)+".").replace(/(?:\.0+)*(\.-\d+(?:\.\d+)?)\.*$/g,"$1").split(".");function E(t,o=""){const i=Object.keys(t).sort();let a="";return i.forEach((e,r)=>{a+=e+"="+t[e],r!=i.length-1&&(a+=o)}),a}const m={"128k":0,"320k":1,flac:2},D={"128k":"standard","320k":"exhigh",flac:"lossless",flac24bit:"hires"},f=(e,r)=>{var t,o,i=`nobody${e="/"+e}use${text}md5forencrypt`,i=d(i),e=`${e}-${c}-${text}-${c}-`+i;return{params:(i=e,e="e82ckenh8dichen8",t="",o="aes-128-ecb",a||(o=o.split("-").pop()),i=s.crypto.aesEncrypt(i,o,e,t),(a?s.buffer.bufToString(i,"hex"):[...new Uint8Array(i)].map(e=>e.toString(16).padStart(2,"0")).join("")).toUpperCase())}},B={"128k":"PQ","320k":"HQ",flac:"SQ",flac24bit:"ZQ"},C={kw:{info:{name:"酷我音乐",type:"music",actions:["musicUrl"],qualitys:["128k","320k","flac","flac24bit"]},async musicUrl({songmid:e},r){const i=`https://nmobi.kuwo.cn/mobi.s?f=web&source=kwplayer_ar_1.1.9_oppo_118980_320.apk&type=convert_url_with_sign&rid=${e}&br=`+(r=l[r]);return new Promise((t,o)=>{n(i,{method:"GET",headers:{"User-Agent":"okhttp/4.10.0"}},(e,r)=>e?o(e):200!=r.body.code||0==r.body.data.bitrate?o(new Error("failed")):void t(r.body.data.url.split("?")[0]))})}},kg:{info:{name:"酷狗音乐",type:"music",actions:["musicUrl"],qualitys:["128k"]},musicUrl({hash:i,albumId:a},e){return new Promise((t,o)=>{var e=d(i+"57ae12eb6890223e355ccfcb74edf70d10051234560"),e={album_id:a,userid:0,area_code:1,hash:i,module:"",mid:123456,appid:"1005",ssa_flag:"is_fromtrack",clientver:"10086",vipType:6,ptype:0,token:"",auth:"",mtype:0,album_audio_id:0,behavior:"play",clienttime:Math.floor(Date.now()/1e3),pid:2,key:e,dfid:"-",pidversion:3001,quality:"128"},r=d("OIlwieks28dk2k092lksi2UIkp"+E(e)+"OIlwieks28dk2k092lksi2UIkp"),e="https://gateway.kugou.com/v5/url?"+E(e,"&")+"&signature="+r;n(e,{method:"GET",headers:{"User-Agent":"Android712-AndroidPhone-8983-18-0-NetMusic-wifi","KG-THash":"3e5ec6b","KG-Rec":"1","KG-RC":"1","x-router":"tracker.kugou.com"}},(e,r)=>{return e?o(e):1!==(e=r.body).status?o(new Error(e.err_code)):void t(r.body.url[0])})})}},tx:{info:{name:"企鹅音乐",type:"music",actions:["musicUrl"],qualitys:["128k","320k","flac"]},musicUrl({songmid:e},r){return new Promise((t,o)=>{n("https://md.khkj.xyz/qq/?type=song",{method:"POST",headers:{"User-Agent":"Mozilla/5.0 (Linux; Android 10; NOH-AN01 Build/HUAWEINOH-AN01; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/88.0.4324.93 Mobile Safari/537.36 uni-app Html5Plus/1.0 (Immersed/36.0)",Connection:"Keep-Alive","Accept-Encoding":"gzip","Content-Type":"application/x-www-form-urlencoded",DNT:"1","Sec-GPC":"1"},body:"mid="+e+"&pmid="+e+"&q="+m[r]},(e,r)=>{return console.log(JSON.stringify(r.body,"","  ")),e?o("failed"):(e=r.body.data,200==r.body.code&&e.purl?void t(e.purl):o(new Error("failed")))})})}},wy:{info:{name:"网易音乐",type:"music",actions:["musicUrl"],qualitys:["128k","320k","flac","flac24bit"]},musicUrl({songmid:e},r){r=D[r];r="api/song/enhance/player/url/v1";JSON.stringify([e]);const i=f(r);return new Promise((t,o)=>{n("https://interface.music.163.com/eapi/song/enhance/player/url/v1",{method:"POST",form:i,headers:{cookie:"EVNSM=1.0.0; versioncode=9000025; buildver=240205104600; ntes_kaola_ad=1; mobilename=sukiseki; osver=13; MUSIC_U=00C0AB8A13333D8FE277B703A2CFBBE280982A63BCFAE1D947FC3C53C5A069A56D333FE23DD3FFB95C10F811493A4070519F5A0511EBE5F2C032BF6E1F7508803007439BE7625982E5DCC0F9AEA729EE9A0084994199221E1159F0D7D63F26D2321C1AC656B9B219A9C19B0A19107EC4EA492A07896BCE24A05002646926C3A628AC6014EDF1B53946766EE920C57FCD74BF6E2B336B843B1B1E11D78DB53472AFB2CBBB6644D8BD9BE5B72CD70E699B4E63356A13DD1B9D99C40EA784FF163D3CA0F50377D738E9A07604D9C0205FB3227C55D2644E538226DA1D2770BD81CA7C90C4632A01FD837E6EA0D8E7B46086AB762C40B5257BE231552163CDAA8A24DE5DE490CFD33A401D890A73D7ACB7062F533824A42480B3772D4564718629D8B64014D8B2C2E8A46F8FE8A7DA698DAA39C9931007AE795485D1EC49C4B66BC26A47D66C0E455697B1350140DC334191DB4D3EB22EA55B25869A421F90480C64F55E0912BCB766D14BC05E8AA5C487A197AF4D3855D06710C91BE28281A00E20DF; os=android; channel=bubugao1; appver=9.0.25; packageType=release"}},(e,r)=>{return e?o(e):({url:e,freeTrialInfo:r}=r.body.data[0],!e||r?o(new Error("failed")):void t(e))})})}},mg:{info:{name:"咪咕音乐",type:"music",actions:["musicUrl"],qualitys:["128k","320k","flac","flac24bit"]},musicUrl(e,r){r=B[r],console.log(e);const t=`https://app.c.nf.migu.cn/MIGUM2.0/strategy/listen-url/v2.4?netType=01&resourceType=E&songId=${e.copyrightId}&toneFlag=`+r;return new Promise((o,i)=>{console.log(r),n(t,{method:"GET",headers:{channel:"014000D",token:"848401000134020058524459344E544130526A4932517A55344D7A56434E55453240687474703A2F2F70617373706F72742E6D6967752E636E2F6E303030312F4062393662376634326336326434303935393366666433366434313939393033300300040298EAFB0400063232303032340500164D4759355A4463784D324E684E4449324F57566B4E51FF0020795263B9A333A4580E13DD7F28820A8B9788F30062F6025FA08BF10CC5A8AA04",aversionid:"DF94898993A5A28A64968A9FD0ADA0749397878BC39DD7BC68C584A1BAAFC96EC5938D8D8ED1A490949A8F9EB680997296DFD0D391D6ABBC69928AD0B57D99779CC8B88CDDECEE89628F89A1827E986F94978AD392A7A2916A928AA4878199779C"}},(e,r)=>{if(e)return i(e);let t=r.body.data?.url;if(!t)return i(new Error("failed"));t.startsWith("//")&&(t="https:"+t),o(t.replace(/\+/g,"%2B").split("?")[0])})})}}};var y,k,F=globalThis.lx["currentScriptInfo"],b=(r(e.request,({source:e,action:r,info:t})=>{if("musicUrl"===r)return C[e].musicUrl(t.musicInfo,t.type).catch(e=>Promise.reject(e))}),{});for([y,k]of Object.entries(C))b[y]=k.info;if(F&&("無名"!=F.name||"不惊扰别人的宁静，就是慈悲；不伤害别人的自尊，就是善良 无云控，纯本地"!=F.description))throw new Error("请不要修改脚本名字或简介，当然如果你想做那个令人瞧不起的人就请删掉这段代码");t(e.inited,{status:!0,openDevTools:!1,sources:b})})();
+/* ===== END wuming ===== */
+    },
+  },
+  {
+    id: "zhizun",
+    name: "至尊源",
+    fn: function (globalThis, document) {
+/* ===== BEGIN zhizun (至尊源) ===== */
+/*!
+ * @name 至尊源
+ * @description 孙悟空自定义
+ * @version v0.8.4_beta5
+ * @author zhizun
+ * @repository https://github.com/lxmusics/lx-music-api-server
+ */
+
+// 是否开启开发模式
+const DEV_ENABLE = false
+// 是否开启更新提醒
+const UPDATE_ENABLE = false
+// 服务端地址
+const API_URL = "http://110.42.36.53:1314"
+// 服务端配置的请求key
+const API_KEY = ``
+// 音质配置(key为音源名称,不要乱填.如果你账号为VIP可以填写到hires)
+// 全部的支持值: ['128k', '320k', 'flac', 'flac24bit']
+const MUSIC_QUALITY = JSON.parse('{"kw":["128k","320k","flac","flac24bit"],"kg":["128k","320k","flac","flac24bit"],"tx":["128k","320k","flac","flac24bit"],"wy":["128k","320k","flac","flac24bit"],"mg":["128k","320k","flac","flac24bit"]}')
+// 音源配置(默认为自动生成,可以修改为手动)
+const MUSIC_SOURCE = Object.keys(MUSIC_QUALITY)
+MUSIC_SOURCE.push('local')
+
+/**
+ * 下面的东西就不要修改了
+ */
+const { EVENT_NAMES, request, on, send, utils, env, version } = globalThis.lx
+
+// MD5值,用来检查更新
+const SCRIPT_MD5 = '66cdb08167edd6bb7a309a645f404309'
+
+/**
+ * URL请求
+ *
+ * @param {string} url - 请求的地址
+ * @param {object} options - 请求的配置文件
+ * @return {Promise} 携带响应体的Promise对象
+ */
+const httpFetch = (url, options = { method: 'GET' }) => {
+  return new Promise((resolve, reject) => {
+    console.log('--- start --- ' + url)
+    request(url, options, (err, resp) => {
+      if (err) return reject(err)
+      console.log('API Response: ', resp)
+      resolve(resp)
+    })
+  })
+}
+
+/**
+ * Encodes the given data to base64.
+ *
+ * @param {type} data - the data to be encoded
+ * @return {string} the base64 encoded string
+ */
+const handleBase64Encode = (data) => {
+  var data = utils.buffer.from(data, 'utf-8')
+  return utils.buffer.bufToString(data, 'base64')
+}
+
+/**
+ * 
+ * @param {string} source - 音源
+ * @param {object} musicInfo - 歌曲信息
+ * @param {string} quality - 音质
+ * @returns {Promise<string>} 歌曲播放链接
+ * @throws {Error} - 错误消息
+ */
+const handleGetMusicUrl = async (source, musicInfo, quality) => {
+  if (source == 'local') {
+    if (!musicInfo.songmid.startsWith('server_')) throw new Error('upsupported local file')
+    const songId = musicInfo.songmid
+    const requestBody = {
+      p: songId.replace('server_', ''),
+    }
+    var t = 'c'
+    var b = handleBase64Encode(JSON.stringify(requestBody)) /* url safe*/.replace(/\+/g, '-').replace(/\//g, '_')
+    const targetUrl = `${API_URL}/local/${t}?q=${b}`
+    const request = await httpFetch(targetUrl, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': `${env ? `lx-music-${env}/${version}` : `lx-music-request/${version}`}`,
+        'X-Request-Key': API_KEY,
+      },
+      follow_max: 5,
+    })
+    const { body } = request
+    if (body.code == 0 && body.data && body.data.file) {
+      var t = 'u'
+      var b = handleBase64Encode(JSON.stringify(requestBody)) /* url safe*/.replace(/\+/g, '-').replace(/\//g, '_')
+      return `${API_URL}/local/${t}?q=${b}`
+    }
+    throw new Error('404 Not Found')
+  }
+
+  const songId = musicInfo.hash ?? musicInfo.songmid
+
+  const request = await httpFetch(`${API_URL}/url/${source}/${songId}/${quality}`, {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': `${env ? `lx-music-${env}/${version}` : `lx-music-request/${version}`}`,
+      'X-Request-Key': API_KEY,
+    },
+    follow_max: 5,
+  })
+  const { body } = request
+
+  if (!body || isNaN(Number(body.code))) throw new Error('unknow error')
+  if (env != 'mobile') console.groupEnd()
+  switch (body.code) {
+    case 0:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) success, URL: ${body.data}`)
+      return body.data
+    case 1:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed: ip被封禁`)
+      throw new Error('block ip')
+    case 2:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, ${body.msg}`)
+      throw new Error('get music url failed')
+    case 4:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, 远程服务器错误`)
+      throw new Error('internal server error')
+    case 5:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, 请求过于频繁，请休息一下吧`)
+      throw new Error('too many requests')
+    case 6:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, 请求参数错误`)
+      throw new Error('param error')
+    default:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, ${body.msg ? body.msg : 'unknow error'}`)
+      throw new Error(body.msg ?? 'unknow error')
+  }
+}
+
+const handleGetMusicPic = async (source, musicInfo) => {
+  switch (source) {
+    case 'local':
+      // 先从服务器检查是否有对应的类型，再响应链接
+      if (!musicInfo.songmid.startsWith('server_')) throw new Error('upsupported local file')
+      const songId = musicInfo.songmid
+      const requestBody = {
+        p: songId.replace('server_', ''),
+      }
+      var t = 'c'
+      var b = handleBase64Encode(JSON.stringify(requestBody))/* url safe*/.replace(/\+/g, '-').replace(/\//g, '_')
+      const targetUrl = `${API_URL}/local/${t}?q=${b}`
+      const request = await httpFetch(targetUrl, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': `${env ? `lx-music-${env}/${version}` : `lx-music-request/${version}`}`
+        },
+        follow_max: 5,
+      })
+      const { body } = request
+      if (body.code === 0 && body.data.cover) {
+        var t = 'p'
+        var b = handleBase64Encode(JSON.stringify(requestBody))/* url safe*/.replace(/\+/g, '-').replace(/\//g, '_')
+        return `${API_URL}/local/${t}?q=${b}`
+      }
+      throw new Error('get music pic failed')
+    default:
+      throw new Error('action(pic) does not support source(' + source + ')')
+  }
+}
+
+const handleGetMusicLyric = async (source, musicInfo) => {
+  switch (source) {
+    case 'local':
+      if (!musicInfo.songmid.startsWith('server_')) throw new Error('upsupported local file')
+      const songId = musicInfo.songmid
+      const requestBody = {
+        p: songId.replace('server_', ''),
+      }
+      var t = 'c'
+      var b = handleBase64Encode(JSON.stringify(requestBody))/* url safe*/.replace(/\+/g, '-').replace(/\//g, '_')
+      const targetUrl = `${API_URL}/local/${t}?q=${b}`
+      const request = await httpFetch(targetUrl, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': `${env ? `lx-music-${env}/${version}` : `lx-music-request/${version}`}`
+        },
+        follow_max: 5,
+      })
+      const { body } = request
+      if (body.code === 0 && body.data.lyric) {
+        var t = 'l'
+        var b = handleBase64Encode(JSON.stringify(requestBody))/* url safe*/.replace(/\+/g, '-').replace(/\//g, '_')
+        const request2 = await httpFetch(`${API_URL}/local/${t}?q=${b}`, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': `${env ? `lx-music-${env}/${version}` : `lx-music-request/${version}`}`
+          },
+          follow_max: 5,
+        })
+        if (request2.body.code === 0) {
+          return {
+            lyric: request2.body.data ?? "",
+            tlyric: "",
+            rlyric: "",
+            lxlyric: ""
+          }
+        }
+        throw new Error('get music lyric failed')
+      }
+      throw new Error('get music lyric failed')
+    default:
+      throw new Error('action(lyric) does not support source(' + source + ')')
+  }
+}
+
+// 检查源脚本是否有更新
+const checkUpdate = async () => {
+  const request = await httpFetch(`${API_URL}/script?key=${API_KEY}&checkUpdate=${SCRIPT_MD5}`, {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': `${env ? `lx-music-${env}/${version}` : `lx-music-request/${version}`}`
+    },
+  })
+  const { body } = request
+
+  if (!body || body.code !== 0) console.log('checkUpdate failed')
+  else {
+    console.log('checkUpdate success')
+    if (body.data != null) {
+      globalThis.lx.send(lx.EVENT_NAMES.updateAlert, { log: body.data.updateMsg, updateUrl: body.data.updateUrl })
+    }
+  }
+}
+
+// 生成歌曲信息
+const musicSources = {}
+MUSIC_SOURCE.forEach(item => {
+  musicSources[item] = {
+    name: item,
+    type: 'music',
+    actions: (item == 'local') ? ['musicUrl', 'pic', 'lyric'] : ['musicUrl'],
+    qualitys: (item == 'local') ? [] : MUSIC_QUALITY[item],
+  }
+})
+
+// 监听 LX Music 请求事件
+on(EVENT_NAMES.request, ({ action, source, info }) => {
+  switch (action) {
+    case 'musicUrl':
+      if (env != 'mobile') {
+        console.group(`Handle Action(musicUrl)`)
+        console.log('source', source)
+        console.log('quality', info.type)
+        console.log('musicInfo', info.musicInfo)
+      } else {
+        console.log(`Handle Action(musicUrl)`)
+        console.log('source', source)
+        console.log('quality', info.type)
+        console.log('musicInfo', info.musicInfo)
+      }
+      return handleGetMusicUrl(source, info.musicInfo, info.type)
+        .then(data => Promise.resolve(data))
+        .catch(err => Promise.reject(err))
+    case 'pic':
+      return handleGetMusicPic(source, info.musicInfo)
+        .then(data => Promise.resolve(data))
+        .catch(err => Promise.reject(err))
+    case 'lyric':
+      return handleGetMusicLyric(source, info.musicInfo)
+        .then(data => Promise.resolve(data))
+        .catch(err => Promise.reject(err))
+    default:
+      console.error(`action(${action}) not support`)
+      return Promise.reject('action not support')
+  }
+})
+
+// 检查更新
+if (UPDATE_ENABLE) checkUpdate()
+// 向 LX Music 发送初始化成功事件
+send(EVENT_NAMES.inited, { status: true, openDevTools: DEV_ENABLE, sources: musicSources })
+/* ===== END zhizun ===== */
+    },
+  },
+  {
+    id: "monster",
+    name: "monster",
+    fn: function (globalThis, document) {
+/* ===== BEGIN monster (monster) ===== */
+/*!
+ * @name monster🐱‍🐉
+ * @description 哥斯拉vs大金刚
+ * @version v1.5.5
+ * @author 哥总
+ *
+ *
+ */
+(() => {
+    "use strict";
+    const {
+        EVENT_NAMES: e,
+        on: r,
+        send: t,
+        request: n,
+        utils: o,
+        version: a
+    } = globalThis.lx, s = {
+        buffer: {
+            from: o.buffer.from,
+            bufToString: o.buffer.bufToString
+        },
+        crypto: {
+            aesEncrypt: o.crypto.aesEncrypt,
+            md5: o.crypto.md5,
+            randomBytes: o.crypto.randomBytes,
+            rsaEncrypt: o.crypto.rsaEncrypt
+        }
+    }, l = {
+        "128k": "128kmp3",
+        "320k": "320kmp3",
+        flac: "2000kflac",
+        flac24bit: "4000kflac"
+    }, d = e => s.crypto.md5(e);
+    var i, A, u, p;
+    i = e => ("" + e).replace(/[^\d.]+/g, e => "." + (e.replace(/[\W_]+/, "").toUpperCase().charCodeAt(0) - 65536) + ".").replace(/(?:\.0+)*(\.-\d+(?:\.\d+)?)\.*$/g, "$1").split(".");
+
+    function E(t, o = "") {
+        const i = Object.keys(t).sort();
+        let a = "";
+        return i.forEach((e, r) => {
+            a += e + "=" + t[e], r != i.length - 1 && (a += o)
+        }), a
+    }
+    const m = {
+            "128k": 0,
+            "320k": 1,
+            flac: 2
+        },
+        D = {
+            "128k": "standard",
+            "320k": "exhigh",
+            flac: "lossless",
+            flac24bit: "hires"
+        },
+        f = (e, r) => {
+            var t, o, i = `nobody${e="/"+e}use${text}md5forencrypt`,
+                i = d(i),
+                e = `${e}-${c}-${text}-${c}-` + i;
+            return {
+                params: (i = e, e = "e82ckenh8dichen8", t = "", o = "aes-128-ecb", a || (o = o.split("-").pop()), i = s.crypto.aesEncrypt(i, o, e, t), (a ? s.buffer.bufToString(i, "hex") : [...new Uint8Array(i)].map(e => e.toString(16).padStart(2, "0")).join("")).toUpperCase())
+            }
+        },
+        B = {
+            "128k": "PQ",
+            "320k": "HQ",
+            flac: "SQ",
+            flac24bit: "ZQ"
+        },
+        C = {
+            kw: {
+                info: {
+                    name: "酷我音乐",
+                    type: "music",
+                    actions: ["musicUrl"],
+                    qualitys: ["128k", "320k", "flac", "flac24bit"]
+                },
+                async musicUrl({
+                    songmid: e
+                }, r) {
+                    const i = `https://nmobi.kuwo.cn/mobi.s?f=web&source=kwplayer_ar_1.1.9_oppo_118980_320.apk&type=convert_url_with_sign&rid=${e}&br=` + (r = l[r]);
+                    return new Promise((t, o) => {
+                        n(i, {
+                            method: "GET",
+                            headers: {
+                                "User-Agent": "okhttp/4.10.0"
+                            }
+                        }, (e, r) => e ? o(e) : 200 != r.body.code || 0 == r.body.data.bitrate ? o(new Error("failed")) : void t(r.body.data.url.split("?")[0]))
+                    })
+                }
+            },
+            kg: {
+                info: {
+                    name: "酷狗音乐",
+                    type: "music",
+                    actions: ["musicUrl"],
+                    qualitys: ["128k"]
+                },
+                musicUrl({
+                    hash: i,
+                    albumId: a
+                }, e) {
+                    return new Promise((t, o) => {
+                        var e = d(i + "57ae12eb6890223e355ccfcb74edf70d10051234560"),
+                            e = {
+                                album_id: a,
+                                userid: 0,
+                                area_code: 1,
+                                hash: i,
+                                module: "",
+                                mid: 123456,
+                                appid: "1005",
+                                ssa_flag: "is_fromtrack",
+                                clientver: "10086",
+                                vipType: 6,
+                                ptype: 0,
+                                token: "",
+                                auth: "",
+                                mtype: 0,
+                                album_audio_id: 0,
+                                behavior: "play",
+                                clienttime: Math.floor(Date.now() / 1e3),
+                                pid: 2,
+                                key: e,
+                                dfid: "-",
+                                pidversion: 3001,
+                                quality: "128"
+                            },
+                            r = d("OIlwieks28dk2k092lksi2UIkp" + E(e) + "OIlwieks28dk2k092lksi2UIkp"),
+                            e = "https://gateway.kugou.com/v5/url?" + E(e, "&") + "&signature=" + r;
+                        n(e, {
+                            method: "GET",
+                            headers: {
+                                "User-Agent": "Android712-AndroidPhone-8983-18-0-NetMusic-wifi",
+                                "KG-THash": "3e5ec6b",
+                                "KG-Rec": "1",
+                                "KG-RC": "1",
+                                "x-router": "tracker.kugou.com"
+                            }
+                        }, (e, r) => {
+                            return e ? o(e) : 1 !== (e = r.body).status ? o(new Error(e.err_code)) : void t(r.body.url[0])
+                        })
+                    })
+                }
+            },
+            tx: {
+                info: {
+                    name: "企鹅音乐",
+                    type: "music",
+                    actions: ["musicUrl"],
+                    qualitys: ["128k", "320k", "flac"]
+                },
+                musicUrl({
+                    songmid: e
+                }, r) {
+                    return new Promise((t, o) => {
+                        n("https://md.khkj.xyz/qq/?type=song", {
+                            method: "POST",
+                            headers: {
+                                "User-Agent": "Mozilla/5.0 (Linux; Android 10; NOH-AN01 Build/HUAWEINOH-AN01; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/88.0.4324.93 Mobile Safari/537.36 uni-app Html5Plus/1.0 (Immersed/36.0)",
+                                Connection: "Keep-Alive",
+                                "Accept-Encoding": "gzip",
+                                "Content-Type": "application/x-www-form-urlencoded",
+                                DNT: "1",
+                                "Sec-GPC": "1"
+                            },
+                            body: "mid=" + e + "&pmid=" + e + "&q=" + m[r]
+                        }, (e, r) => {
+                            return console.log(JSON.stringify(r.body, "", "  ")), e ? o("failed") : (e = r.body.data, 200 == r.body.code && e.purl ? void t(e.purl) : o(new Error("failed")))
+                        })
+                    })
+                }
+            },
+            wy: {
+                info: {
+                    name: "网易音乐",
+                    type: "music",
+                    actions: ["musicUrl"],
+                    qualitys: ["128k", "320k", "flac", "flac24bit"]
+                },
+                musicUrl({
+                    songmid: e
+                }, r) {
+                    r = D[r];
+                    r = "api/song/enhance/player/url/v1";
+                    JSON.stringify([e]);
+                    const i = f(r);
+                    return new Promise((t, o) => {
+                        n("https://interface.music.163.com/eapi/song/enhance/player/url/v1", {
+                            method: "POST",
+                            form: i,
+                            headers: {
+                                cookie: "EVNSM=1.0.0; versioncode=9000025; buildver=240205104600; ntes_kaola_ad=1; mobilename=sukiseki; osver=13; MUSIC_U=00C0AB8A13333D8FE277B703A2CFBBE280982A63BCFAE1D947FC3C53C5A069A56D333FE23DD3FFB95C10F811493A4070519F5A0511EBE5F2C032BF6E1F7508803007439BE7625982E5DCC0F9AEA729EE9A0084994199221E1159F0D7D63F26D2321C1AC656B9B219A9C19B0A19107EC4EA492A07896BCE24A05002646926C3A628AC6014EDF1B53946766EE920C57FCD74BF6E2B336B843B1B1E11D78DB53472AFB2CBBB6644D8BD9BE5B72CD70E699B4E63356A13DD1B9D99C40EA784FF163D3CA0F50377D738E9A07604D9C0205FB3227C55D2644E538226DA1D2770BD81CA7C90C4632A01FD837E6EA0D8E7B46086AB762C40B5257BE231552163CDAA8A24DE5DE490CFD33A401D890A73D7ACB7062F533824A42480B3772D4564718629D8B64014D8B2C2E8A46F8FE8A7DA698DAA39C9931007AE795485D1EC49C4B66BC26A47D66C0E455697B1350140DC334191DB4D3EB22EA55B25869A421F90480C64F55E0912BCB766D14BC05E8AA5C487A197AF4D3855D06710C91BE28281A00E20DF; os=android; channel=bubugao1; appver=9.0.25; packageType=release"
+                            }
+                        }, (e, r) => {
+                            return e ? o(e) : ({
+                                url: e,
+                                freeTrialInfo: r
+                            } = r.body.data[0], !e || r ? o(new Error("failed")) : void t(e))
+                        })
+                    })
+                }
+            },
+            mg: {
+                info: {
+                    name: "咪咕音乐",
+                    type: "music",
+                    actions: ["musicUrl"],
+                    qualitys: ["128k", "320k", "flac", "flac24bit"]
+                },
+                musicUrl(e, r) {
+                    r = B[r], console.log(e);
+                    const t = `https://app.c.nf.migu.cn/MIGUM2.0/strategy/listen-url/v2.4?netType=01&resourceType=E&songId=${e.copyrightId}&toneFlag=` + r;
+                    return new Promise((o, i) => {
+                        console.log(r), n(t, {
+                            method: "GET",
+                            headers: {
+                                channel: "014000D",
+                                token: "848401000134020058524459344E544130526A4932517A55344D7A56434E55453240687474703A2F2F70617373706F72742E6D6967752E636E2F6E303030312F4062393662376634326336326434303935393366666433366434313939393033300300040298EAFB0400063232303032340500164D4759355A4463784D324E684E4449324F57566B4E51FF0020795263B9A333A4580E13DD7F28820A8B9788F30062F6025FA08BF10CC5A8AA04",
+                                aversionid: "DF94898993A5A28A64968A9FD0ADA0749397878BC39DD7BC68C584A1BAAFC96EC5938D8D8ED1A490949A8F9EB680997296DFD0D391D6ABBC69928AD0B57D99779CC8B88CDDECEE89628F89A1827E986F94978AD392A7A2916A928AA4878199779C"
+                            }
+                        }, (e, r) => {
+                            if (e) return i(e);
+                            let t = r.body.data?.url;
+                            if (!t) return i(new Error("failed"));
+                            t.startsWith("//") && (t = "https:" + t), o(t.replace(/\+/g, "%2B").split("?")[0])
+                        })
+                    })
+                }
+            }
+        };
+    var y, k, F = globalThis.lx["currentScriptInfo"],
+        b = (r(e.request, ({
+            source: e,
+            action: r,
+            info: t
+        }) => {
+            if ("musicUrl" === r) return C[e].musicUrl(t.musicInfo, t.type).catch(e => Promise.reject(e))
+        }), {});
+    for ([y, k] of Object.entries(C)) b[y] = k.info;
+    t(e.inited, {
+        status: !0,
+        openDevTools: !1,
+        sources: b
+    })
+})();
+
+/* ===== END monster ===== */
+    },
+  },
+  {
+    id: "zicheng",
+    name: "梓澄公益",
+    fn: function (globalThis, document) {
+/* ===== BEGIN zicheng (梓澄公益) ===== */
+/*!
+ * @name 梓澄公益音源二代
+ * @description 摆烂了，随便你们吧，反正这个没有账号
+ * @version 1.2.3.4.5
+ * @author helloplhm-qwq & Folltoshe
+* @repository https://github.com/lxmusics/lx-music-api-server
+*/
+
+// 是否开启开发模式
+const DEV_ENABLE = false
+// 服务端地址
+const API_URL = "http://103.239.247.51:9763"
+// 服务端配置的请求key
+const API_KEY = "114514"
+// 音质配置(key为音源名称,不要乱填.如果你账号为VIP可以填写到hires)
+// 全部的支持值: ['128k', '320k', 'flac', 'flac24bit']
+const MUSIC_QUALITY = JSON.parse('{"kw":["128k","320k","flac"],"kg":["128k"],"tx":["128k"],"wy":["128k"],"mg":["128k"]}')
+// 音源配置(默认为自动生成,可以修改为手动)
+const MUSIC_SOURCE = Object.keys(MUSIC_QUALITY)
+
+/**
+* 下面的东西就不要修改了
+*/
+const { EVENT_NAMES, request, on, send, utils, env, version } = globalThis.lx
+
+const httpFetch = (url, options = { method: 'GET' }) => {
+return new Promise((resolve, reject) => {
+console.log('--- start --- ' + url)
+request(url, options, (err, resp) => {
+if (err) return reject(err)
+console.log('API Response: ', resp)
+resolve(resp)
+})
+})
+}
+
+const handleGetMusicUrl = async (source, musicInfo, quality) => {
+const songId = musicInfo.hash ?? musicInfo.songmid
+
+const request = await httpFetch(`${API_URL}/url/${source}/${songId}/${quality}`, {
+method: 'GET',
+headers: {
+'Content-Type': 'application/json',
+'User-Agent': `${env ? `lx-music-${env}/${version}` : `lx-music-request/${version}`}`,
+'X-Request-Key': API_KEY,
+},
+})
+const { body } = request
+
+if (!body || isNaN(Number(body.code))) throw new Error('unknow error')
+
+switch (body.code) {
+case 0:
+console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) success, URL: ${body.data}`)
+return body.data
+case 1:
+throw new Error('block ip')
+case 2:
+throw new Error('get music url failed')
+case 4:
+throw new Error('internal server error')
+case 5:
+throw new Error('too many requests')
+case 6:
+throw new Error('param error')
+default:
+throw new Error(body.msg ?? 'unknow error')
+}
+}
+
+const musicSources = {}
+MUSIC_SOURCE.forEach(item => {
+musicSources[item] = {
+name: item,
+type: 'music',
+actions: ['musicUrl'],
+qualitys: MUSIC_QUALITY[item],
+}
+})
+
+on(EVENT_NAMES.request, ({ action, source, info }) => {
+switch (action) {
+case 'musicUrl':
+if (env != 'mobile') {
+console.group(`Handle Action(musicUrl)`)
+console.log('source', source)
+console.log('quality', info.type)
+console.log('musicInfo', info.musicInfo)
+console.groupEnd()
+} else {
+console.log(`Handle Action(musicUrl)`)
+console.log('source', source)
+console.log('quality', info.type)
+console.log('musicInfo', info.musicInfo)
+}
+return handleGetMusicUrl(source, info.musicInfo, info.type)
+.then(data => Promise.resolve(data))
+.catch(err => Promise.reject(err))
+default:
+console.error(`action(${action}) not support`)
+return Promise.reject('action not support')
+}
+})
+send(EVENT_NAMES.inited, { status: true, openDevTools: DEV_ENABLE, sources: musicSources })
+
+/* ===== END zicheng ===== */
+    },
+  },
+  {
+    id: "ikunhk",
+    name: "ikun香港",
+    fn: function (globalThis, document) {
+/* ===== BEGIN ikunhk (ikun香港) ===== */
+/*!
+ * @name ikun音源（中国香港服务器)
+ * @description 你干嘛哎哟
+ * @version v1.0.1
+ * @author Folltoshe & helloplhm-qwq
+ * @repository https://github.com/lxmusics/lx-music-api-server
+ */
+
+function _0x2042(_0xc6a29c,_0x40c5d9){const _0x1b5cda=_0xdef6();return _0x2042=function(_0x7ce5ff,_0x1d6b17){_0x7ce5ff=_0x7ce5ff-(-0x3d4+0x1f07+-0x1*0x1aac);let _0x1fdf34=_0x1b5cda[_0x7ce5ff];return _0x1fdf34;},_0x2042(_0xc6a29c,_0x40c5d9);}const _0x5854be=_0x2042;(function(_0x1bf074,_0x40c7ab){const _0x514ad9=_0x2042,_0x4c6854=_0x1bf074();while(!![]){try{const _0x4ad520=-parseInt(_0x514ad9(0x94))/(-0x1165+0x2*0x6aa+0x2*0x209)*(parseInt(_0x514ad9(0xd7))/(-0x2cf*-0xd+0x1001+-0x3482))+-parseInt(_0x514ad9(0x98))/(0x33a*-0x3+-0x9ae+-0xab*-0x1d)*(-parseInt(_0x514ad9(0xd6))/(0x1542+-0x28f*-0xf+-0x3b9f))+parseInt(_0x514ad9(0xd2))/(-0x1cec+0x1d26+-0x35)+-parseInt(_0x514ad9(0xd3))/(-0x1*0x1160+-0x1*0x799+0x18ff)*(parseInt(_0x514ad9(0x96))/(-0x1cc6+-0xe41+0x72d*0x6))+parseInt(_0x514ad9(0xad))/(-0x1843*0x1+0x50b+-0x8*-0x268)*(parseInt(_0x514ad9(0xcb))/(0x91b+0xc00*-0x3+0x1aee*0x1))+parseInt(_0x514ad9(0xe0))/(-0x1311+0x18a0+-0x585)*(parseInt(_0x514ad9(0x8d))/(0xa1a+-0x235d+0x1*0x194e))+-parseInt(_0x514ad9(0xba))/(-0x1b9b+0x1bf2*-0x1+0x1*0x3799);if(_0x4ad520===_0x40c7ab)break;else _0x4c6854['push'](_0x4c6854['shift']());}catch(_0x41df23){_0x4c6854['push'](_0x4c6854['shift']());}}}(_0xdef6,-0x21b17*0x6+0x55354+0xf46ec));const DEV_ENABLE=!![],API_URL=_0x5854be(0xe1)+_0x5854be(0xb1)+_0x5854be(0xbf)+'nk',API_KEY='',MUSIC_QUALITY={'kw':[_0x5854be(0x9d),_0x5854be(0xb8),_0x5854be(0xb9)],'kg':[_0x5854be(0x9d),_0x5854be(0xb8),_0x5854be(0xb9)],'tx':[_0x5854be(0x9d),_0x5854be(0xb8),_0x5854be(0xb9)],'wy':[_0x5854be(0x9d),_0x5854be(0xb8),_0x5854be(0xb9)],'mg':[_0x5854be(0x9d),_0x5854be(0xb8),_0x5854be(0xb9)]},MUSIC_SOURCE=Object[_0x5854be(0xd0)](MUSIC_QUALITY),{EVENT_NAMES,request,on,send,utils,env,version}=globalThis['lx'],httpFetch=(_0x3c9878,_0x115af5={'method':_0x5854be(0xe2)})=>{const _0x5ddb9c={'HgFgq':function(_0x2acd80,_0x57df4b){return _0x2acd80(_0x57df4b);},'kxrIg':function(_0x20edbb,_0x13de27){return _0x20edbb(_0x13de27);},'BXkPu':function(_0x57fc5a,_0x29c7af,_0x36f98c,_0x1ff871){return _0x57fc5a(_0x29c7af,_0x36f98c,_0x1ff871);}};return new Promise((_0x4d3fe3,_0x35e107)=>{const _0x1262e7=_0x2042,_0x4d6b5c={'nvIuL':function(_0x202d08,_0x3bd624){const _0x3eb5bf=_0x2042;return _0x5ddb9c[_0x3eb5bf(0x95)](_0x202d08,_0x3bd624);},'TsHhq':function(_0x8a4855,_0xac5e00){const _0xd73dff=_0x2042;return _0x5ddb9c[_0xd73dff(0xe3)](_0x8a4855,_0xac5e00);}};_0x5ddb9c[_0x1262e7(0xca)](request,_0x3c9878,_0x115af5,(_0x1cd495,_0x579421)=>{const _0xb32dc4=_0x1262e7;if(_0x1cd495)return _0x4d6b5c[_0xb32dc4(0xc3)](_0x35e107,_0x1cd495);_0x4d6b5c[_0xb32dc4(0x8a)](_0x4d3fe3,_0x579421);});});},handleGetMusicUrl=async(_0xde5825,_0x312213,_0x1c463b)=>{const _0x458dbd=_0x5854be,_0x128559={'ormak':function(_0x536cc9,_0x84dd01,_0x1366ea){return _0x536cc9(_0x84dd01,_0x1366ea);},'pblzs':_0x458dbd(0xe2),'jrzHq':_0x458dbd(0x87)+_0x458dbd(0xcc),'vcGly':function(_0x1f206e,_0xd30690){return _0x1f206e(_0xd30690);},'lyDSP':function(_0x4fbb1e,_0x5b6820){return _0x4fbb1e(_0x5b6820);},'wRAxW':_0x458dbd(0xcd)+'or','TPApi':_0x458dbd(0xc2),'wuZFB':_0x458dbd(0x99)+_0x458dbd(0xc0),'iHuWo':_0x458dbd(0xb6)+_0x458dbd(0x8c)+'r','gGoPq':_0x458dbd(0xa6)+_0x458dbd(0xd8),'GWSDt':_0x458dbd(0xc8)+'r'},_0x5247cd=_0x312213[_0x458dbd(0xc5)]??_0x312213[_0x458dbd(0xd5)],_0x4228a6=await _0x128559[_0x458dbd(0xdb)](httpFetch,API_URL+_0x458dbd(0xa4)+_0xde5825+'/'+_0x5247cd+'/'+_0x1c463b,{'method':_0x128559[_0x458dbd(0xbb)],'headers':{'Content-Type':_0x128559[_0x458dbd(0xbc)],'User-Agent':''+(env?_0x458dbd(0xdd)+env+'/'+version:_0x458dbd(0xb0)+_0x458dbd(0xac)+version),'X-Request-Key':API_KEY}}),{body:_0x1d8095}=_0x4228a6;if(!_0x1d8095||_0x128559[_0x458dbd(0xc9)](isNaN,_0x128559[_0x458dbd(0xde)](Number,_0x1d8095[_0x458dbd(0xa9)])))throw new Error(_0x128559[_0x458dbd(0xb4)]);switch(_0x1d8095[_0x458dbd(0xa9)]){case-0x828+0xd7e+-0x556:return _0x1d8095[_0x458dbd(0xc7)];case-0x22c5+0x6bc+0xe05*0x2:throw new Error(_0x128559[_0x458dbd(0xae)]);case-0x1b*-0xae+0x2*-0x245+0x2*-0x6e7:throw new Error(_0x128559[_0x458dbd(0x93)]);case 0x121f*0x1+0x22e+-0x1449*0x1:throw new Error(_0x128559[_0x458dbd(0xaf)]);case 0x2d*0xc6+-0x2*-0x24b+-0x275f:throw new Error(_0x128559[_0x458dbd(0xd1)]);case-0x6f0+-0x188f+-0x1f84*-0x1:throw new Error(_0x128559[_0x458dbd(0xdf)]);default:throw new Error(_0x1d8095[_0x458dbd(0x8f)]??_0x128559[_0x458dbd(0xb4)]);}},musicSources={};MUSIC_SOURCE[_0x5854be(0xb7)](_0x123d1c=>{const _0x2fef49=_0x5854be,_0xf7875d={'ushUi':_0x2fef49(0xb5),'NDHCO':_0x2fef49(0x9b)};musicSources[_0x123d1c]={'name':_0x123d1c,'type':_0xf7875d[_0x2fef49(0xc6)],'actions':[_0xf7875d[_0x2fef49(0xb2)]],'qualitys':MUSIC_QUALITY[_0x123d1c]};}),on(EVENT_NAMES[_0x5854be(0x89)],({action:_0x2ab78f,source:_0x4d1a6c,info:_0x422ed4})=>{const _0x3e25ba=_0x5854be,_0x3506b1={'hdcMZ':_0x3e25ba(0x9b),'vpjaT':function(_0x21108a,_0x1fde9){return _0x21108a!=_0x1fde9;},'leRuA':_0x3e25ba(0xbe),'ZEXet':_0x3e25ba(0x91),'eoipx':_0x3e25ba(0x9f),'gFRDl':_0x3e25ba(0xce),'BjCNL':_0x3e25ba(0xe5),'mttqt':function(_0x598d12,_0x378d22,_0x3e9480,_0x283be6){return _0x598d12(_0x378d22,_0x3e9480,_0x283be6);},'qXkZT':_0x3e25ba(0x92)+_0x3e25ba(0x97)};switch(_0x2ab78f){case _0x3506b1[_0x3e25ba(0xaa)]:if(_0x3506b1[_0x3e25ba(0x9a)](env,_0x3506b1[_0x3e25ba(0xa3)])){const _0x2ebf57=_0x3506b1[_0x3e25ba(0xa8)][_0x3e25ba(0xcf)]('|');let _0x5a16a3=-0x1dac+0x23ec*0x1+0x8*-0xc8;while(!![]){switch(_0x2ebf57[_0x5a16a3++]){case'0':console[_0x3e25ba(0xa2)](_0x3506b1[_0x3e25ba(0xa1)],_0x422ed4[_0x3e25ba(0xd9)]);continue;case'1':console[_0x3e25ba(0x8e)](_0x3e25ba(0xb3)+_0x3e25ba(0xa0)+_0x3e25ba(0xc1));continue;case'2':console[_0x3e25ba(0xc4)]();continue;case'3':console[_0x3e25ba(0xa2)](_0x3506b1[_0x3e25ba(0xdc)],_0x4d1a6c);continue;case'4':console[_0x3e25ba(0xa2)](_0x3506b1[_0x3e25ba(0x9e)],_0x422ed4[_0x3e25ba(0xe5)]);continue;}break;}}else console[_0x3e25ba(0xa2)](_0x3e25ba(0xb3)+_0x3e25ba(0xa0)+_0x3e25ba(0xc1)),console[_0x3e25ba(0xa2)](_0x3506b1[_0x3e25ba(0xdc)],_0x4d1a6c),console[_0x3e25ba(0xa2)](_0x3506b1[_0x3e25ba(0xa1)],_0x422ed4[_0x3e25ba(0xd9)]),console[_0x3e25ba(0xa2)](_0x3506b1[_0x3e25ba(0x9e)],_0x422ed4[_0x3e25ba(0xe5)]);return _0x3506b1[_0x3e25ba(0xa5)](handleGetMusicUrl,_0x4d1a6c,_0x422ed4[_0x3e25ba(0xe5)],_0x422ed4[_0x3e25ba(0xd9)])[_0x3e25ba(0x88)](_0x230881=>Promise[_0x3e25ba(0x90)](_0x230881))[_0x3e25ba(0xbd)](_0x1ad0d5=>Promise[_0x3e25ba(0xab)](_0x1ad0d5));default:console[_0x3e25ba(0x9c)](_0x3e25ba(0xa7)+_0x2ab78f+(_0x3e25ba(0xe4)+_0x3e25ba(0x8b)));return Promise[_0x3e25ba(0xab)](_0x3506b1[_0x3e25ba(0xd4)]);}}),send(EVENT_NAMES[_0x5854be(0xda)],{'status':!![],'openDevTools':DEV_ENABLE,'sources':musicSources});function _0xdef6(){const _0xa027d=['GWSDt','351670wNMxeM','https://lx','GET','kxrIg',')\x20not\x20supp','musicInfo','applicatio','then','request','TsHhq','ort','erver\x20erro','253iPPGaW','group','msg','resolve','1|3|0|4|2','action\x20not','wuZFB','175303yPGCPq','HgFgq','105TWjTeG','\x20support','192qmzaUv','get\x20music\x20','vpjaT','musicUrl','error','128k','BjCNL','quality','ion(musicU','eoipx','log','leRuA','/url/','mttqt','too\x20many\x20r','action(','ZEXet','code','hdcMZ','reject','quest/','1224328aiyLGh','TPApi','iHuWo','lx-usic-re','songapi.ik','NDHCO','Handle\x20Act','wRAxW','music','internal\x20s','forEach','320k','flac','9436224FZokWy','pblzs','jrzHq','catch','mobile','unshare.li','url\x20failed','rl)','block\x20ip','nvIuL','groupEnd','hash','ushUi','data','param\x20erro','vcGly','BXkPu','9zONVTZ','n/json','unknow\x20err','source','split','keys','gGoPq','3651480VSYgBV','231618mXsaJs','qXkZT','songmid','23168tIvXqZ','2gYPUqd','equests','type','inited','ormak','gFRDl','lx-music-','lyDSP'];_0xdef6=function(){return _0xa027d;};return _0xdef6();}
+/* ===== END ikunhk ===== */
+    },
+  },
+  {
+    id: "feimao",
+    name: "肥猫不肥",
+    fn: function (globalThis, document) {
+/* ===== BEGIN feimao (肥猫不肥) ===== */
+/*!
+ * @name 肥猫不肥
+ * @description 肥猫不肥
+ * @version 肥猫不肥
+ * @author 肥猫不肥
+ * @repository 肥猫不肥
+ */
+
+// 是否开启开发模式
+const DEV_ENABLE = false
+// 服务端地址
+const API_URL = "http://music.xn--z7x900a.live"
+// 服务端配置的请求key
+const API_KEY = `114514`
+// 音质配置(key为音源名称,不要乱填.如果你账号为VIP可以填写到hires)
+// 全部的支持值: ['128k', '320k', 'flac', 'flac24bit']
+const MUSIC_QUALITY = JSON.parse('{"kw":["128k","320k","flac"],"kg":["128k"],"tx":["128k"],"wy":["128k"],"mg":["128k"]}')
+// 音源配置(默认为自动生成,可以修改为手动)
+const MUSIC_SOURCE = Object.keys(MUSIC_QUALITY)
+MUSIC_SOURCE.push('local')
+
+/**
+ * 下面的东西就不要修改了
+ */
+const { EVENT_NAMES, request, on, send, utils, env, version } = globalThis.lx
+
+/**
+ * URL请求
+ *
+ * @param {string} url - 请求的地址
+ * @param {object} options - 请求的配置文件
+ * @return {Promise} 携带响应体的Promise对象
+ */
+const httpFetch = (url, options = { method: 'GET' }) => {
+  return new Promise((resolve, reject) => {
+    console.log('--- start --- ' + url)
+    request(url, options, (err, resp) => {
+      if (err) return reject(err)
+      console.log('API Response: ', resp)
+      resolve(resp)
+    })
+  })
+}
+
+/**
+ * Encodes the given data to base64.
+ *
+ * @param {type} data - the data to be encoded
+ * @return {string} the base64 encoded string
+ */
+const handleBase64Encode = (data) => {
+  var data = utils.buffer.from(data, 'utf-8')
+  return utils.buffer.bufToString(data, 'base64')
+}
+
+/**
+ * 
+ * @param {string} source - 音源
+ * @param {object} musicInfo - 歌曲信息
+ * @param {string} quality - 音质
+ * @returns {Promise<string>} 歌曲播放链接
+ * @throws {Error} - 错误消息
+ */
+const handleGetMusicUrl = async (source, musicInfo, quality) => {
+  if (source == 'local') {
+    if (!musicInfo.songmid.startsWith('server_')) throw new Error('upsupported local file')
+    const songId = musicInfo.songmid
+    const requestBody = {
+      p: songId.replace('server_', ''),
+    }
+    var t = 'c'
+    var b = handleBase64Encode(JSON.stringify(requestBody)) /* url safe*/.replace(/\+/g, '-').replace(/\//g, '_')
+    const targetUrl = `${API_URL}/local/${t}?q=${b}`
+    const request = await httpFetch(targetUrl, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': `${env ? `lx-music-${env}/${version}` : `lx-music-request/${version}`}`,
+        'X-Request-Key': API_KEY,
+      },
+      follow_max: 5,
+    })
+    const { body } = request
+    if (body.code == 0 && body.data && body.data.file) {
+      var t = 'u'
+      var b = handleBase64Encode(JSON.stringify(requestBody)) /* url safe*/.replace(/\+/g, '-').replace(/\//g, '_')
+      return `${API_URL}/local/${t}?q=${b}`
+    }
+    throw new Error('404 Not Found')
+  }
+
+  const songId = musicInfo.hash ?? musicInfo.songmid
+
+  const request = await httpFetch(`${API_URL}/url/${source}/${songId}/${quality}`, {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': `${env ? `lx-music-${env}/${version}` : `lx-music-request/${version}`}`,
+      'X-Request-Key': API_KEY,
+    },
+    follow_max: 5,
+  })
+  const { body } = request
+
+  if (!body || isNaN(Number(body.code))) throw new Error('unknow error')
+  if (env != 'mobile') console.groupEnd()
+  switch (body.code) {
+    case 0:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) success, URL: ${body.data}`)
+      return body.data
+    case 1:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed: ip被封禁`)
+      throw new Error('block ip')
+    case 2:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, ${body.msg}`)
+      throw new Error('get music url failed')
+    case 4:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, 远程服务器错误`)
+      throw new Error('internal server error')
+    case 5:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, 请求过于频繁，请休息一下吧`)
+      throw new Error('too many requests')
+    case 6:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, 请求参数错误`)
+      throw new Error('param error')
+    default:
+      console.log(`handleGetMusicUrl(${source}_${musicInfo.songmid}, ${quality}) failed, ${body.msg ? body.msg : 'unknow error'}`)
+      throw new Error(body.msg ?? 'unknow error')
+  }
+}
+
+const handleGetMusicPic = async (source, musicInfo) => {
+  switch (source) {
+    case 'local':
+      // 先从服务器检查是否有对应的类型，再响应链接
+      if (!musicInfo.songmid.startsWith('server_')) throw new Error('upsupported local file')
+      const songId = musicInfo.songmid
+      const requestBody = {
+        p: songId.replace('server_', ''),
+      }
+      var t = 'c'
+      var b = handleBase64Encode(JSON.stringify(requestBody))/* url safe*/.replace(/\+/g, '-').replace(/\//g, '_')
+      const targetUrl = `${API_URL}/local/${t}?q=${b}`
+      const request = await httpFetch(targetUrl, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': `${env ? `lx-music-${env}/${version}` : `lx-music-request/${version}`}`
+        },
+        follow_max: 5,
+      })
+      const { body } = request
+      if (body.code === 0 && body.data.cover) {
+        var t = 'p'
+        var b = handleBase64Encode(JSON.stringify(requestBody))/* url safe*/.replace(/\+/g, '-').replace(/\//g, '_')
+        return `${API_URL}/local/${t}?q=${b}`
+      }
+      throw new Error('get music pic failed')
+    default:
+      throw new Error('action(pic) does not support source(' + source + ')')
+  }
+}
+
+const handleGetMusicLyric = async (source, musicInfo) => {
+  switch (source) {
+    case 'local':
+      if (!musicInfo.songmid.startsWith('server_')) throw new Error('upsupported local file')
+      const songId = musicInfo.songmid
+      const requestBody = {
+        p: songId.replace('server_', ''),
+      }
+      var t = 'c'
+      var b = handleBase64Encode(JSON.stringify(requestBody))/* url safe*/.replace(/\+/g, '-').replace(/\//g, '_')
+      const targetUrl = `${API_URL}/local/${t}?q=${b}`
+      const request = await httpFetch(targetUrl, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': `${env ? `lx-music-${env}/${version}` : `lx-music-request/${version}`}`
+        },
+        follow_max: 5,
+      })
+      const { body } = request
+      if (body.code === 0 && body.data.lyric) {
+        var t = 'l'
+        var b = handleBase64Encode(JSON.stringify(requestBody))/* url safe*/.replace(/\+/g, '-').replace(/\//g, '_')
+        const request2 = await httpFetch(`${API_URL}/local/${t}?q=${b}`, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': `${env ? `lx-music-${env}/${version}` : `lx-music-request/${version}`}`
+          },
+          follow_max: 5,
+        })
+        if (request2.body.code === 0) {
+          return {
+            lyric: request2.body.data ?? "",
+            tlyric: "",
+            rlyric: "",
+            lxlyric: ""
+          }
+        }
+        throw new Error('get music lyric failed')
+      }
+      throw new Error('get music lyric failed')
+    default:
+      throw new Error('action(lyric) does not support source(' + source + ')')
+  }
+}
+
+// 生成歌曲信息
+const musicSources = {}
+MUSIC_SOURCE.forEach(item => {
+  musicSources[item] = {
+    name: item,
+    type: 'music',
+    actions: (item == 'local') ? ['musicUrl', 'pic', 'lyric'] : ['musicUrl'],
+    qualitys: (item == 'local') ? [] : MUSIC_QUALITY[item],
+  }
+})
+
+// 监听 LX Music 请求事件
+on(EVENT_NAMES.request, ({ action, source, info }) => {
+  switch (action) {
+    case 'musicUrl':
+      if (env != 'mobile') {
+        console.group(`Handle Action(musicUrl)`)
+        console.log('source', source)
+        console.log('quality', info.type)
+        console.log('musicInfo', info.musicInfo)
+      } else {
+        console.log(`Handle Action(musicUrl)`)
+        console.log('source', source)
+        console.log('quality', info.type)
+        console.log('musicInfo', info.musicInfo)
+      }
+      return handleGetMusicUrl(source, info.musicInfo, info.type)
+        .then(data => Promise.resolve(data))
+        .catch(err => Promise.reject(err))
+    case 'pic':
+      return handleGetMusicPic(source, info.musicInfo)
+        .then(data => Promise.resolve(data))
+        .catch(err => Promise.reject(err))
+    case 'lyric':
+      return handleGetMusicLyric(source, info.musicInfo)
+        .then(data => Promise.resolve(data))
+        .catch(err => Promise.reject(err))
+    default:
+      console.error(`action(${action}) not support`)
+      return Promise.reject('action not support')
+  }
+})
+
+// 向 LX Music 发送初始化成功事件
+send(EVENT_NAMES.inited, { status: true, openDevTools: DEV_ENABLE, sources: musicSources })
+
+/* ===== END feimao ===== */
+    },
+  },
+  {
+    id: "nianxin",
+    name: "念心",
+    fn: function (globalThis, document) {
+/* ===== BEGIN nianxin (念心) ===== */
+/**
+ * @name 念心音源
+ * @description 音源更新，关注微信公众号: 念心小站
+ * @version 1.0.2
+ * @author 念心小站
+ * @mail 微信公众号: 念心小站
+ * @homepage 微信公众号: 念心小站
+ * @update_url https://gitee.com/nianxinxz1/emo-music/raw/master/wubian.json
+ */
+function _0x11d1(_0x433bb3,_0x331e94){_0x433bb3=_0x433bb3-0x172;const _0x258611=_0x2586();let _0x5bfb6c=_0x258611[_0x433bb3];if(_0x11d1['jVEblt']===undefined){var _0x31bb16=function(_0x522444){const _0x11d123='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=';let _0x42d204='',_0x17f9e9='';for(let _0x186e6a=0x0,_0x4a4274,_0x13c2e6,_0x550634=0x0;_0x13c2e6=_0x522444['charAt'](_0x550634++);~_0x13c2e6&&(_0x4a4274=_0x186e6a%0x4?_0x4a4274*0x40+_0x13c2e6:_0x13c2e6,_0x186e6a++%0x4)?_0x42d204+=String['fromCharCode'](0xff&_0x4a4274>>(-0x2*_0x186e6a&0x6)):0x0){_0x13c2e6=_0x11d123['indexOf'](_0x13c2e6);}for(let _0x2e28a5=0x0,_0x4c26ed=_0x42d204['length'];_0x2e28a5<_0x4c26ed;_0x2e28a5++){_0x17f9e9+='%'+('00'+_0x42d204['charCodeAt'](_0x2e28a5)['toString'](0x10))['slice'](-0x2);}return decodeURIComponent(_0x17f9e9);};const _0x28b258=function(_0x65dee2,_0x10f702){let _0x313c74=[],_0x528feb=0x0,_0x29653c,_0x28a6f2='';_0x65dee2=_0x31bb16(_0x65dee2);let _0x25affb;for(_0x25affb=0x0;_0x25affb<0x100;_0x25affb++){_0x313c74[_0x25affb]=_0x25affb;}for(_0x25affb=0x0;_0x25affb<0x100;_0x25affb++){_0x528feb=(_0x528feb+_0x313c74[_0x25affb]+_0x10f702['charCodeAt'](_0x25affb%_0x10f702['length']))%0x100,_0x29653c=_0x313c74[_0x25affb],_0x313c74[_0x25affb]=_0x313c74[_0x528feb],_0x313c74[_0x528feb]=_0x29653c;}_0x25affb=0x0,_0x528feb=0x0;for(let _0x4f45e0=0x0;_0x4f45e0<_0x65dee2['length'];_0x4f45e0++){_0x25affb=(_0x25affb+0x1)%0x100,_0x528feb=(_0x528feb+_0x313c74[_0x25affb])%0x100,_0x29653c=_0x313c74[_0x25affb],_0x313c74[_0x25affb]=_0x313c74[_0x528feb],_0x313c74[_0x528feb]=_0x29653c,_0x28a6f2+=String['fromCharCode'](_0x65dee2['charCodeAt'](_0x4f45e0)^_0x313c74[(_0x313c74[_0x25affb]+_0x313c74[_0x528feb])%0x100]);}return _0x28a6f2;};_0x11d1['apizgl']=_0x28b258,_0x11d1['LPtCgv']={},_0x11d1['jVEblt']=!![];}const _0x627f99=_0x258611[0x0],_0x15a84d=_0x433bb3+_0x627f99,_0x76f80b=_0x11d1['LPtCgv'][_0x15a84d];return!_0x76f80b?(_0x11d1['BxDQzW']===undefined&&(_0x11d1['BxDQzW']=!![]),_0x5bfb6c=_0x11d1['apizgl'](_0x5bfb6c,_0x331e94),_0x11d1['LPtCgv'][_0x15a84d]=_0x5bfb6c):_0x5bfb6c=_0x76f80b,_0x5bfb6c;}const _0x5ea5aa=_0x11d1,_0x2eea19=_0x5bfb;(function(_0x43964a,_0x4fbc33){const _0x19f259=_0x11d1,_0x5434e7=_0x5bfb,_0x203b90=_0x43964a();while(!![]){try{const _0x257342=parseInt(_0x5434e7(0x207))/0x1+parseInt(_0x5434e7(0x276))/0x2+parseInt(_0x5434e7(0x1ad))/0x3*(parseInt(_0x5434e7(0x19b))/0x4)+-parseInt(_0x19f259(0x1e6,'UgFp'))/0x5*(-parseInt(_0x19f259(0x19c,'FWV^'))/0x6)+-parseInt(_0x5434e7(0x26e))/0x7*(-parseInt(_0x19f259(0x265,'29BH'))/0x8)+parseInt(_0x5434e7(0x1f8))/0x9+-parseInt(_0x19f259(0x1da,'NyG4'))/0xa;if(_0x257342===_0x4fbc33)break;else _0x203b90['push'](_0x203b90['shift']());}catch(_0x55e745){_0x203b90['push'](_0x203b90['shift']());}}}(_0x2586,0x2045c));const {EVENT_NAMES,request,on,send}=globalThis['lx'],CURRENT_VERSION=_0x2eea19(0x18f),VERSION_CHECK_URL=_0x2eea19(0x188),_0x10c252={};function _0x2586(){const _0x5d05f8=['A3FPN7pKUza','mZm2mdrzB0LZzxu','uLRcH8ovgmouvCkBfG','C3rHBMrHCMq','W7NcQmkEFXy','5Qoa5P+L5PU05PAW5AsX6lsLoG','r2ddUCoa','WR/cUmkfW4BdKq','gbJcUmozhG','EfzbCg4','D3DQCw0','CmopefddNW','WPukWORdTM4','tNDyEmoukSoLW5NcTCoM','DgHLBG','pSkaW6HukW','nJSbWRfa','er7dLCoopW','WORdOHmNcq','mZLuBvzQD04','WO9/W4Kmia','WO0JW4jwW4xdPWC','WOtcREMCSos7Va','vxzowMu','BxvZAwm','xSkRW5ScWO8','W4JdNZSLWPq','Ahr0CdOVl21JCc5UAwfUEgLUEhOUy29Tl3nOyxjLl2nLC2HPl3r4lNbOCd9Pzd0','EvvlANK','wSkXAKJcQG','W6agW4/cHCkX','zg5LA0y','yu1jD0u','dColW7PJWRu','qt8oeJRcMmomWQi','WQvE6z2s5lIk','mrxcGqO6','Bg9ZC2XLC3m','5Qg35P205PQP5Psz5yEa6zEfsEAVPEw6PowlU+wLVowmOmkF','Ahr0CdOVl21JCc5UAwfUEgLUEhOUy29Tl3nOyxjLl2nLC2HPl21NlNbOCd9Pzd0','uv9ZWQKU','W4ldIbyiWQ8','WQFdSmo4iuNcISofqIRcO8kgjgC','A3flA1G','jNr5Cgu9BxaZ','zfv2CMG','DhLWzq','W782DSocWRxdOLRcNSoE','s1PzCwq','5PQi5PE95ywi5A+bqNa','Ee5xvwK','WPldMmk0kSo6','W5FdIJKRWPtcMa','d8o+mmoC','EmorgK/dHW','c8krW4ygWQb7WOTXqG','5B+A5yM45BEk5PMP5PYd5Psc54MH5P+Yk+ATQUw7KowjM+wNGowmNa','W6FcSCoJW43dLW','CMvXDwvZDa','wCk0AmoEnJW','CSoQWPpdVwO','WRy/W50','cZRcPWKv','W7pcVSkICbNdKq','W7ddU0bSWPVdGCkZeCoapSovW7jJ','d8o1vmoAbZ7dRSkB','WPZdNCkNla','C29Uz21Pza','FmkNE1lcRW','WPJcRCkPW53dTa','oWJcMq','WPL8E8khoCkdWQ5dW5tcPCk/','dCoXWRVdMCo3','DhbkrMq','DMvYC2LVBG','jMXLDMvSpq','WOhcPMNcNfZcKaddH8ooWRm','WQyZCfRdSa','WPVcOUMCSos7Va','WPhcHHy1W78','rCktW74bWO0','WRVdTCk/nCo/','5B2t5yMn5BEY5PIV5PYa5PAW54Mi5PYSloATO+w4UowiNEwNI+wmLG','W7hdP8ksWRi','W77dNLvClNu','W7tcR8ovW43dOa','hqdcHa89','m8olWQJdGCkzguXlmmo4bCk9nNyZWQ52ySolge/dTmkvW4XUWQqqsbXhW65qW7HhW77cP1veWOldHSoDWQXcW73cRCk7wG','WO07W55qW4xcTLDTWQS','rgDWu0y','W5v+Ed0wWOlcLSopDa','WR8nWRddM2W','mti4AW','Cw9it0m','mtyYodCZounmwMPiuG','FmoodLBdJ1FdSSky','qSoYmgRdQW','W64OD8oiWOC','s3PlsKq','W4xdNWNdJg0','W7BcM8oCW6JdHa','hdVcU8oodW','W4ZcGCoOW7FdHq','BLjsD1C','ndm4AKPOufn6','CxL1rKS','xYuthdtcPmoA','q2fuWPS9','W7dcK8k1bmot','mtG1mJq3vKrODhj0','EZGlitC','DMPjyK4','WQRcLCoGESkj','WOPG6z+75lQ0','W7n3iSodqHCmWRa','t1DXreq','iSkisW/cMfVdR8k9mCk5W64','WQpdQs8Hl8o4W5/cSG','WQ0dW73cNSkmgmovAwy','W7dcQSkREG','tu1TDu8','thLnDMC','weyaWO7cIa','WPyPW7DvjW','zXaKcJ0','BhbACK4','r0zOvLK','W60BW6xcJq','WPZcGmkfW4/dSW','kHZdRmoQoG','W77cJmktsIK','WPyVWQPVvG','5y2q54Y25Psx54MI5P+9A+MEG+IMV+AzT+AxLsROHi3MN7NLSQVKU6ZKVOxLIiNLPkpLJlPi','zMXHyW','W7PbwsHNW5nBWRO','W7/cTCkkhmo3','A3z5EeG','vNvVD1u','EmoIeN3dRW','WOWEW51lfa','DhJPN7pKUza','FcG7ere','WPf2E8kxj8kpWQ1e','WPP9WP9l','yM9KEq','hCkhBW','WQvmW5iZgSkCmMzy','iY/dPCohnW','WQZdShnVza','W6dcOmkHbCoR','Ahr0CdOVl211C2LJlM54Aw54EI5JB20Vy3n5l3D5lNbOCd9Pzd0','DxbKyxrLvxjS','vLPuCwS','WO9xtmk8dq','WRqmlG','v216wuy','nJC0nwzmzufsvq','sLnTr2q','wvDfA0m','W4XnBH5n','pmoJW6rKWQW','z3fgu2q','WQZdQCo1W4BcIW','W7aExmoGWQu','AgfZAa','WQDTeCotW6a','vvSPWP7cHa','W4K2W5nrW4S','W6Gld8k7WOxdHhDOW6RcV8oU','mclcQ8osba','ANLTyxn0zxi','yNL0CwS','W6izW63cMSkmqq','W5ldPt4eWQq','ANLLzMzLy3q','W49jW7NdTG','A1HQEey','vvjxqLO','ExPyzLq','z1n5ChO','WROjWRzIvq','cCk/xK7cRW','WRBcSmoyWQOeWRZcVa','BgvUz3rO','WQb6WO8ViW','WPa4WP5RFq','vgj5v2G','CuD5BKS','W7GdW6xcGmknrmokFq','W6NdSIuIjSkGW4hcSCoL','teDfEfG','iG7dJ8oSfa','W6hdLu5BiN7cUW','xCoCWRddQaFdJIyfqCkovLnxW4xcVSoxW77dJCoKkSkIkmkyFmo+W4BdHCo9W5a0rSoOk8kDbI4WWQ7cLmolzCobAK7dMZ0I','yxrTB3m','WP8XW6LolG','WQvEcCojW57dOmkonIKhavuM','W6hdIYJdG3a','W7dcPCkXWRbR','6k+35PU05PAW5zco5l2/55sO','q1tdLHi','W6jeCY1B','WP/dS0fMra','WRdcT8ksh8oND8k7t8o6m35yWRC','zxHOAwDO','s2RdPqBcIW','yMhPN6JKUQ8','WOeMxehdLq','EKTSq3G','WPqtWQFdU3q','W6uLW5BcMCk+','w3nuESo7','n3beuhrIwa','WRWgoSobWOJdG8k0vsFdQI8','W7FcOCkqWR54kcO0xG','rfn2Bxy','WPuVhCogWPq','wwrRzha','WQBcOWaLW6C','BwFPN7pKUza','mJG5odCWruLZz0XM','mZiWAW','wxjoC0K','bapdICo2aG','BLPRsNy','D3NPN7pKUza','WQaTkmosWRW','kHRcHaOZ','W7ddKWRdJg0','W7hcO+MCKos6HW','W7xdV8oxtW','WRCnWQa','zgvZy3jPChrPB24','r09XBfi','FgKjWOhcPSo1btW','Fx7PN6JKUQ8','nZmXmta2mgLrruD2qW','5y+r546W5PAW54Mi5PYSihy','xZ4Cft3cRmomWQO','W77cT2LNDCkTWPtcSmkVCdGQhq','WPfRo8oNW58','ywTXEeW','txLKuxq','WRddLxb9Da','Bg9N','W6VdJreMWQG','WRZdKsWleW','W4RdNmo+w8k1','A1rAq1u','6kEJ5P6q54Mi5PYS5l+H5OgV5AsX6lsLoG','AgLYzxm','ACk2W4KBWRm','wgfLqu0','W7KPFmoeWQZdRMS','BxvZAwnvCMW','WOJdHCo2W7dcM2fBW4K','W54LW5pcRmkZ','sN/dGZRcPq','WRucmq','Ahr0CdOVl21JCc5UAwfUEgLUEhOUy29Tl3nOyxjLl2nLC2HPl2T3lNbOCd9Pzd0','W53dGZyV','vL4TWO3cKG','B21cC0m','W5RdOH47WQu','A2FPN7pKUza','BwfZDgvY','sfNdHaxcUCky','g8kuW4LVi8kq','WROhcc0','Ahr0Chm6lY9NAxrLzs5JB20VBMLHBNHPBNH6ms9LBw8TBxvZAwmVCMf3l21HC3rLCI93DwjPyw4UANnVBG','xCk9AKZcIq','rCk2wmorbq','vKjLtfi','jtVdH8oDpG','WRqoWO5FEa','qMzQt2C','ms4WlJi','FCo4WOhdS1O','oSouWQ3dICoV','BLbTDNa','WQBcGGrd','W7WKW4ntjrzaatK','BwfW','r0jxzvC','v3PQy0i','qwfnWPO5','W70yW79XW5G'];_0x2586=function(){return _0x5d05f8;};return _0x2586();}_0x10c252[_0x5ea5aa(0x1ed,'xd@4')]=_0x5ea5aa(0x288,'*Wpw'),_0x10c252[_0x5ea5aa(0x1cf,'MZkB')]=_0x5ea5aa(0x1d9,'Mb))'),_0x10c252[_0x5ea5aa(0x1dc,')1XY')]=_0x5ea5aa(0x20f,'iCy$'),_0x10c252[_0x2eea19(0x184)]=_0x2eea19(0x184),_0x10c252[_0x2eea19(0x25c)]=_0x5ea5aa(0x206,'cH!W');const _0x50d340={};_0x50d340[_0x2eea19(0x1f6)]=_0x5ea5aa(0x220,'XMYf'),_0x50d340[_0x5ea5aa(0x1a0,'GHe1')]=_0x5ea5aa(0x1d9,'Mb))'),_0x50d340[_0x5ea5aa(0x219,'*t&q')]=_0x2eea19(0x1bf),_0x50d340[_0x5ea5aa(0x1ff,'GHe1')]=_0x2eea19(0x175),_0x50d340[_0x5ea5aa(0x185,'T&KZ')]=_0x2eea19(0x184),_0x50d340[_0x5ea5aa(0x1a5,'gxy$')]=_0x2eea19(0x25c);const _0x2fbdf5={};_0x2fbdf5[_0x5ea5aa(0x229,'ffOa')]=_0x2eea19(0x19d),_0x2fbdf5[_0x2eea19(0x277)]=_0x2eea19(0x266),_0x2fbdf5[_0x5ea5aa(0x17f,'@qBD')]=_0x2eea19(0x1bf),_0x2fbdf5[_0x2eea19(0x175)]=_0x5ea5aa(0x1cd,')1XY'),_0x2fbdf5[_0x2eea19(0x248)]=_0x2eea19(0x248),_0x2fbdf5[_0x2eea19(0x244)]=_0x5ea5aa(0x17a,'yfds');const _0x3ae75f={};_0x3ae75f[_0x5ea5aa(0x249,'32gs')]=_0x5ea5aa(0x256,'*t&q'),_0x3ae75f[_0x2eea19(0x277)]=_0x2eea19(0x266),_0x3ae75f[_0x2eea19(0x21f)]=_0x5ea5aa(0x20c,')coW');const _0x136061={};_0x136061[_0x2eea19(0x1f6)]=_0x2eea19(0x19d),_0x136061[_0x2eea19(0x277)]=_0x5ea5aa(0x1d5,'MZkB'),_0x136061[_0x5ea5aa(0x1dc,')1XY')]=_0x5ea5aa(0x228,'Cr&J');const _0x4bdc09={};function _0x5bfb(_0x433bb3,_0x331e94){_0x433bb3=_0x433bb3-0x172;const _0x258611=_0x2586();let _0x5bfb6c=_0x258611[_0x433bb3];if(_0x5bfb['UeTwss']===undefined){var _0x31bb16=function(_0x28b258){const _0x522444='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=';let _0x11d123='',_0x42d204='';for(let _0x17f9e9=0x0,_0x186e6a,_0x4a4274,_0x13c2e6=0x0;_0x4a4274=_0x28b258['charAt'](_0x13c2e6++);~_0x4a4274&&(_0x186e6a=_0x17f9e9%0x4?_0x186e6a*0x40+_0x4a4274:_0x4a4274,_0x17f9e9++%0x4)?_0x11d123+=String['fromCharCode'](0xff&_0x186e6a>>(-0x2*_0x17f9e9&0x6)):0x0){_0x4a4274=_0x522444['indexOf'](_0x4a4274);}for(let _0x550634=0x0,_0x2e28a5=_0x11d123['length'];_0x550634<_0x2e28a5;_0x550634++){_0x42d204+='%'+('00'+_0x11d123['charCodeAt'](_0x550634)['toString'](0x10))['slice'](-0x2);}return decodeURIComponent(_0x42d204);};_0x5bfb['Eohtxp']=_0x31bb16,_0x5bfb['qeVZdm']={},_0x5bfb['UeTwss']=!![];}const _0x627f99=_0x258611[0x0],_0x15a84d=_0x433bb3+_0x627f99,_0x76f80b=_0x5bfb['qeVZdm'][_0x15a84d];return!_0x76f80b?(_0x5bfb6c=_0x5bfb['Eohtxp'](_0x5bfb6c),_0x5bfb['qeVZdm'][_0x15a84d]=_0x5bfb6c):_0x5bfb6c=_0x76f80b,_0x5bfb6c;}_0x4bdc09['kg']=_0x10c252,_0x4bdc09['tx']=_0x50d340,_0x4bdc09['wy']=_0x2fbdf5,_0x4bdc09['kw']=_0x3ae75f,_0x4bdc09['mg']=_0x136061;const qualitys=_0x4bdc09,apis={'kg':{'musicUrl'(_0x1ec113,_0x3ba2c2){const _0x215cb3=_0x5ea5aa,_0x4030dd=_0x2eea19,_0x40bcae={'nPmvp':function(_0x533b54,_0x1e0d2a){return _0x533b54(_0x1e0d2a);},'omBsC':function(_0x31683a,_0x1eece8){return _0x31683a===_0x1eece8;},'LzHOm':_0x4030dd(0x26a),'lTSwU':_0x4030dd(0x1b1),'wTvvr':function(_0x37bce0,_0x2ce83d){return _0x37bce0(_0x2ce83d);}};let _0x28d26a='';const _0xe75860=_0x1ec113[_0x4030dd(0x23e)];return console[_0x4030dd(0x28e)](_0x3ba2c2,_0xe75860),_0x28d26a=_0x215cb3(0x1f1,'B40X')+_0xe75860+_0x4030dd(0x1e5)+_0x3ba2c2+_0x215cb3(0x1f2,'ffOa'),new Promise(_0x9b7ba=>{const _0x1cb650=_0x215cb3,_0x3ea212=_0x4030dd;_0x40bcae[_0x3ea212(0x181)](_0x40bcae[_0x1cb650(0x1a9,'K9u6')],_0x40bcae[_0x1cb650(0x200,'Z#)3')])?_0x40bcae[_0x3ea212(0x192)](_0x13c0e9,_0x1741a5):_0x40bcae[_0x1cb650(0x189,'ZoGX')](_0x9b7ba,_0x28d26a);});}},'tx':{'musicUrl'(_0x212818,_0x9d0f0f){const _0x28a225=_0x5ea5aa,_0x224087=_0x2eea19,_0x509672={'bjvIP':function(_0x1438c2,_0x5e68ab){return _0x1438c2(_0x5e68ab);}};let _0x2b9c95='';const _0xe9f5a0=_0x212818[_0x224087(0x1dd)];return console[_0x28a225(0x234,'xAkK')](_0x9d0f0f,_0xe9f5a0),_0x2b9c95=_0x224087(0x1b5)+_0xe9f5a0+_0x224087(0x1e5)+_0x9d0f0f+_0x28a225(0x257,'iCy$'),new Promise(_0x5dade9=>{const _0x47f5a3=_0x28a225;_0x509672[_0x47f5a3(0x279,'FWV^')](_0x5dade9,_0x2b9c95);});}},'wy':{'musicUrl'(_0x507cca,_0x1e3fea){const _0xb0f3d=_0x2eea19,_0x3ca5c0={'xNWUi':function(_0x226328,_0x5ed2c6){return _0x226328(_0x5ed2c6);}};let _0x23d6cd='';const _0x40747e=_0x507cca[_0xb0f3d(0x1dd)];return console[_0xb0f3d(0x28e)](_0x1e3fea,_0x40747e),_0x23d6cd=_0xb0f3d(0x230)+_0x40747e+_0xb0f3d(0x1e5)+_0x1e3fea+_0xb0f3d(0x1c6),new Promise(_0x4cf8e7=>{const _0x3ad180=_0xb0f3d;_0x3ca5c0[_0x3ad180(0x1cc)](_0x4cf8e7,_0x23d6cd);});}},'kw':{'musicUrl'(_0x60af2a,_0x4b8a3e){const _0x2e9795=_0x5ea5aa,_0x3fcb4a=_0x2eea19,_0x3bb569={'VZTqk':_0x3fcb4a(0x1ec),'SIMUG':function(_0x5eb533,_0x6374e4,_0x2a52a4){return _0x5eb533(_0x6374e4,_0x2a52a4);},'Ydkdp':_0x2e9795(0x285,'857h'),'wwjqm':_0x3fcb4a(0x1b2),'GBWeW':_0x3fcb4a(0x179),'KZYqd':_0x2e9795(0x193,'A7Yx'),'nRRwW':_0x3fcb4a(0x277),'GFhVY':_0x2e9795(0x211,'Mb))'),'JSmGd':_0x3fcb4a(0x226),'EdOuJ':_0x3fcb4a(0x27b),'xNapF':_0x2e9795(0x1b0,'8e9i'),'oGtKy':_0x3fcb4a(0x275),'AvqFZ':function(_0x2da997,_0x3e9a29){return _0x2da997!==_0x3e9a29;},'DSvmv':_0x2e9795(0x224,'gxy$'),'xWVeG':function(_0x1cb054,_0x2225d7){return _0x1cb054(_0x2225d7);}};let _0x2b8314='';const _0x555cdf=_0x60af2a[_0x2e9795(0x178,'C$OQ')];return console[_0x2e9795(0x22b,'(x8!')](_0x4b8a3e,_0x555cdf),_0x2b8314=_0x2e9795(0x25b,'IE4e')+_0x555cdf+_0x3fcb4a(0x1e5)+_0x4b8a3e+_0x3fcb4a(0x1c6),new Promise(_0x5fbe8b=>{const _0x5170bf=_0x3fcb4a,_0x5ee135=_0x2e9795;_0x3bb569[_0x5ee135(0x1f5,'32gs')](_0x3bb569[_0x5170bf(0x271)],_0x3bb569[_0x5ee135(0x176,'idXS')])?(_0x868345[_0x5170bf(0x28e)](_0x3bb569[_0x5170bf(0x232)]),_0x3bb569[_0x5ee135(0x1fa,'gxy$')](_0x40d774,_0x24cc5f[_0x5ee135(0x246,'*t&q')],{'openDevTools':![],'sources':{'kg':{'name':_0x3bb569[_0x5170bf(0x273)],'type':_0x3bb569[_0x5ee135(0x1ab,'FWV^')],'actions':[_0x3bb569[_0x5ee135(0x1d6,'IE4e')]],'qualitys':[_0x3bb569[_0x5ee135(0x253,'Mt0v')],_0x3bb569[_0x5ee135(0x267,'T&KZ')],_0x3bb569[_0x5ee135(0x252,'CtMl')]]},'tx':{'name':_0x3bb569[_0x5170bf(0x237)],'type':_0x3bb569[_0x5ee135(0x1df,'8e9i')],'actions':[_0x3bb569[_0x5ee135(0x180,'($q$')]],'qualitys':[_0x3bb569[_0x5ee135(0x172,'29BH')],_0x3bb569[_0x5ee135(0x221,'cH!W')],_0x3bb569[_0x5ee135(0x1c2,'857h')]]},'wy':{'name':_0x3bb569[_0x5ee135(0x1ac,'iCy$')],'type':_0x3bb569[_0x5170bf(0x1a4)],'actions':[_0x3bb569[_0x5ee135(0x27e,'UgFp')]],'qualitys':[_0x3bb569[_0x5ee135(0x216,'*Wpw')],_0x3bb569[_0x5170bf(0x201)],_0x3bb569[_0x5ee135(0x1ae,'BMGd')]]},'kw':{'name':_0x3bb569[_0x5ee135(0x27c,'xAkK')],'type':_0x3bb569[_0x5ee135(0x269,'*sDT')],'actions':[_0x3bb569[_0x5ee135(0x23a,'AFZr')]],'qualitys':[_0x3bb569[_0x5170bf(0x1ca)],_0x3bb569[_0x5ee135(0x26c,'*t&q')],_0x3bb569[_0x5170bf(0x218)]]},'mg':{'name':_0x3bb569[_0x5ee135(0x17c,'T&KZ')],'type':_0x3bb569[_0x5ee135(0x1d8,'1&Gs')],'actions':[_0x3bb569[_0x5170bf(0x196)]],'qualitys':[_0x3bb569[_0x5170bf(0x1ca)],_0x3bb569[_0x5170bf(0x201)],_0x3bb569[_0x5170bf(0x218)]]}}})):_0x3bb569[_0x5ee135(0x24f,'(x8!')](_0x5fbe8b,_0x2b8314);});}},'mg':{'musicUrl'(_0x21f739,_0x331dd4){const _0x67d1eb=_0x5ea5aa,_0x27f39d=_0x2eea19,_0x13a190={'NUnWc':function(_0x33a67,_0xb75921){return _0x33a67(_0xb75921);}};let _0x1cd5dd='';const _0x58ba3d=_0x21f739[_0x27f39d(0x1dd)];return console[_0x27f39d(0x28e)](_0x331dd4,_0x58ba3d),_0x1cd5dd=_0x27f39d(0x1c1)+_0x58ba3d+_0x27f39d(0x1e5)+_0x331dd4+_0x67d1eb(0x194,'#!Cx'),new Promise(_0x195982=>{const _0x26d291=_0x67d1eb;_0x13a190[_0x26d291(0x23c,'yfds')](_0x195982,_0x1cd5dd);});}}},compareVersions=(_0x1a89ba,_0x16de08)=>{const _0xf0c06e=_0x2eea19,_0x576f38=_0x5ea5aa,_0x378642={'EaSmn':function(_0x432091,_0x3d0ad5){return _0x432091(_0x3d0ad5);},'CRxbl':function(_0xfbbfc0,_0xc6f32b){return _0xfbbfc0<_0xc6f32b;},'XaeAM':function(_0x431940,_0x20c956){return _0x431940===_0x20c956;},'dnekF':_0x576f38(0x25f,'UgFp'),'MydQt':function(_0x4a4c8e,_0x16044f){return _0x4a4c8e>_0x16044f;},'sWpYP':function(_0x10a3dd,_0x580dd1){return _0x10a3dd<_0x580dd1;}},_0x599e0b=_0x1a89ba[_0x576f38(0x1b4,'@qBD')]('.')[_0xf0c06e(0x195)](Number),_0x560637=_0x16de08[_0x576f38(0x1b4,'@qBD')]('.')[_0xf0c06e(0x195)](Number);for(let _0x5ea648=0x0;_0x378642[_0x576f38(0x18c,'FWV^')](_0x5ea648,Math[_0x576f38(0x17d,'xAkK')](_0x599e0b[_0xf0c06e(0x251)],_0x560637[_0x576f38(0x1ce,'@qBD')]));_0x5ea648++){if(_0x378642[_0xf0c06e(0x177)](_0x378642[_0xf0c06e(0x1b9)],_0x378642[_0x576f38(0x1fb,'C$OQ')])){const _0x3f8160=_0x599e0b[_0x5ea648]||0x0,_0x43fa83=_0x560637[_0x5ea648]||0x0;if(_0x378642[_0xf0c06e(0x28c)](_0x3f8160,_0x43fa83))return 0x1;if(_0x378642[_0x576f38(0x290,'iCy$')](_0x3f8160,_0x43fa83))return-0x1;}else _0x378642[_0x576f38(0x25d,'#!Cx')](_0x32ed7e,_0x5c3fcf);}return 0x0;},checkUpdate=async()=>{const _0x2d1bcd=_0x2eea19,_0x26954d=_0x5ea5aa,_0x30face={'bytqk':function(_0x432f70,_0x25157a){return _0x432f70(_0x25157a);},'qoHOC':function(_0x5409c2,_0x5a1fd0){return _0x5409c2!==_0x5a1fd0;},'VBeLR':_0x26954d(0x28a,'8@ym'),'YrNsI':_0x26954d(0x1b7,'ZoGX'),'rNDXF':_0x2d1bcd(0x19f),'lpZrN':function(_0x5cd22f,_0x9e18d){return _0x5cd22f===_0x9e18d;},'olIEa':_0x26954d(0x190,'IE4e'),'UxOdJ':function(_0x194097,_0x122436){return _0x194097<_0x122436;},'gqFSd':function(_0x44bb2a,_0x1fe11e,_0x4317d2){return _0x44bb2a(_0x1fe11e,_0x4317d2);},'fpmvZ':_0x2d1bcd(0x174),'TbyWh':function(_0x261716,_0x3facce){return _0x261716(_0x3facce);},'OWqDD':function(_0x309399,_0x34cee){return _0x309399(_0x34cee);},'IZzfM':function(_0x43bb6f,_0x1c8732){return _0x43bb6f!==_0x1c8732;},'hvAwH':_0x2d1bcd(0x27a),'VuowU':_0x2d1bcd(0x235),'WxVeN':function(_0x5ee8dc,_0x2f1f82,_0x4fdc59,_0x3c0b8c){return _0x5ee8dc(_0x2f1f82,_0x4fdc59,_0x3c0b8c);},'yUKjy':_0x26954d(0x1e0,'1&Gs')};return new Promise((_0xab96b6,_0x5b9628)=>{const _0x5d2645=_0x26954d,_0x22f35b=_0x2d1bcd,_0x26a98e={'URWBZ':function(_0x3a7086,_0x1042d7){const _0x224e9a=_0x11d1;return _0x30face[_0x224e9a(0x241,'ffOa')](_0x3a7086,_0x1042d7);},'MMmuO':function(_0x4bacfe,_0x340c25){const _0x3a4878=_0x5bfb;return _0x30face[_0x3a4878(0x245)](_0x4bacfe,_0x340c25);},'sNdtJ':function(_0xa4f0b5,_0x4d1b86){const _0x9aaea=_0x5bfb;return _0x30face[_0x9aaea(0x1f7)](_0xa4f0b5,_0x4d1b86);},'ExVXN':function(_0x328094,_0x33151d){const _0x2796b4=_0x5bfb;return _0x30face[_0x2796b4(0x1f7)](_0x328094,_0x33151d);},'MLTdn':_0x30face[_0x22f35b(0x18b)],'dUvrh':_0x30face[_0x22f35b(0x278)],'ygADO':_0x30face[_0x5d2645(0x233,'Cr&J')],'iJiHD':function(_0x5f1f94,_0x522525){const _0x9c7827=_0x22f35b;return _0x30face[_0x9c7827(0x217)](_0x5f1f94,_0x522525);},'LGExX':_0x30face[_0x5d2645(0x18d,'Mt0v')],'jqRgp':function(_0x47eef3,_0x5d3929){const _0x42217f=_0x5d2645;return _0x30face[_0x42217f(0x205,'857h')](_0x47eef3,_0x5d3929);},'TznMp':function(_0x2775f1,_0x584ae7,_0x164e1a){const _0x3b08fd=_0x22f35b;return _0x30face[_0x3b08fd(0x23b)](_0x2775f1,_0x584ae7,_0x164e1a);},'hJYSW':_0x30face[_0x5d2645(0x26d,'D9hh')],'BfjOg':function(_0x387e3c,_0x2e27a3){const _0x48efc8=_0x22f35b;return _0x30face[_0x48efc8(0x254)](_0x387e3c,_0x2e27a3);},'ijgpk':function(_0xe00290,_0x5d9b41){const _0x1835fd=_0x22f35b;return _0x30face[_0x1835fd(0x20d)](_0xe00290,_0x5d9b41);}};if(_0x30face[_0x5d2645(0x214,'($q$')](_0x30face[_0x5d2645(0x1ea,'idXS')],_0x30face[_0x22f35b(0x223)]))_0x30face[_0x5d2645(0x198,'857h')](request,VERSION_CHECK_URL,{'method':_0x30face[_0x22f35b(0x1b6)],'timeout':0xbb8},(_0x510d8c,_0x399cd3)=>{const _0x5af298=_0x22f35b,_0x24991c=_0x5d2645,_0x3a3a92={'rNTeW':function(_0x12a85e,_0x163523){const _0x58b53e=_0x5bfb;return _0x26a98e[_0x58b53e(0x212)](_0x12a85e,_0x163523);}};if(_0x510d8c||_0x26a98e[_0x24991c(0x1b3,'idXS')](_0x399cd3[_0x24991c(0x1a7,'D9hh')],0xc8)){if(_0x26a98e[_0x24991c(0x239,'XMYf')](_0x26a98e[_0x24991c(0x272,'xAkK')],_0x26a98e[_0x5af298(0x1c7)])){console[_0x24991c(0x281,'Mt0v')](_0x26a98e[_0x24991c(0x1c3,'@qBD')],_0x510d8c||_0x399cd3[_0x24991c(0x25e,'8@ym')]),_0x26a98e[_0x24991c(0x21d,'Mt0v')](_0xab96b6,null);return;}else _0x3a3a92[_0x24991c(0x1fd,'UgFp')](_0xe9fb46,_0x4ef9d8);}try{if(_0x26a98e[_0x24991c(0x247,'@qBD')](_0x26a98e[_0x24991c(0x28d,'QWyW')],_0x26a98e[_0x5af298(0x258)])){const _0x4d4cf7=_0x399cd3[_0x5af298(0x22a)];if(_0x26a98e[_0x24991c(0x260,'Rtac')](_0x26a98e[_0x24991c(0x1ef,'Z#)3')](compareVersions,CURRENT_VERSION,_0x4d4cf7[_0x24991c(0x250,'xd@4')]),0x0)){const _0x43ec55={};_0x43ec55[_0x5af298(0x1e4)]=_0x4d4cf7[_0x24991c(0x25a,'A7Yx')],_0x43ec55[_0x5af298(0x231)]=_0x4d4cf7[_0x24991c(0x1c9,'C$OQ')],_0x43ec55[_0x24991c(0x26f,'xAkK')]=_0x4d4cf7[_0x5af298(0x282)]||'',_0x26a98e[_0x5af298(0x24b)](_0xab96b6,_0x43ec55);}else _0x26a98e[_0x5af298(0x212)](_0xab96b6,null);}else _0x26a98e[_0x24991c(0x17b,'*t&q')](_0xb1a5b8,null);}catch(_0x30e28f){console[_0x5af298(0x28e)](_0x26a98e[_0x24991c(0x21c,'Mb))')],_0x30e28f),_0x26a98e[_0x5af298(0x18e)](_0xab96b6,null);}});else{let _0x4f9d46='';const _0x2f17d3=_0x1a6056[_0x5d2645(0x204,'*Wpw')];return _0x791221[_0x22f35b(0x28e)](_0x9affb0,_0x2f17d3),_0x4f9d46=_0x22f35b(0x1b5)+_0x2f17d3+_0x22f35b(0x1e5)+_0x2539aa+_0x5d2645(0x1d1,'idXS'),new _0x73560a(_0x5389ae=>{const _0xea45d3=_0x5d2645;_0x26a98e[_0xea45d3(0x1d0,'gxy$')](_0x5389ae,_0x4f9d46);});}});};on(EVENT_NAMES[_0x2eea19(0x1d4)],({source:_0x58b7b4,action:_0x487391,info:_0x4cebe4})=>{const _0x462c60=_0x5ea5aa,_0x9fb9fb=_0x2eea19,_0x2a32d2={};_0x2a32d2[_0x9fb9fb(0x238)]=_0x462c60(0x1bc,'*Wpw');const _0x43a52d=_0x2a32d2;switch(_0x487391){case _0x43a52d[_0x9fb9fb(0x238)]:console[_0x9fb9fb(0x28e)](apis[_0x58b7b4][_0x9fb9fb(0x179)](_0x4cebe4[_0x462c60(0x270,'Rtac')],qualitys[_0x58b7b4][_0x4cebe4[_0x9fb9fb(0x1c8)]]),_0x58b7b4);return apis[_0x58b7b4][_0x462c60(0x1f9,'gxy$')](_0x4cebe4[_0x462c60(0x22c,'BMGd')],qualitys[_0x58b7b4][_0x4cebe4[_0x462c60(0x280,'29BH')]]);}}),checkUpdate()[_0x2eea19(0x1a8)](_0x3facf9=>{const _0x5f2503=_0x2eea19,_0x4e9705=_0x5ea5aa,_0x5878b8={'zXNCd':function(_0x36a8da,_0x6838eb){return _0x36a8da(_0x6838eb);},'gSypz':function(_0x515673,_0x2e3df6){return _0x515673===_0x2e3df6;},'WzjcB':_0x4e9705(0x21a,'8e9i'),'kTZCU':_0x5f2503(0x203),'kXjxF':function(_0x1f6691,_0x57eb7d){return _0x1f6691+_0x57eb7d;},'GOqlR':function(_0x3e2881,_0x3d868b){return _0x3e2881+_0x3d868b;},'EFZxe':_0x4e9705(0x1cb,'1&Gs'),'KzKJD':function(_0x5b5e07,_0x3e398c,_0x1630d3){return _0x5b5e07(_0x3e398c,_0x1630d3);},'MXLrB':_0x4e9705(0x21e,'29BH'),'jhffB':_0x4e9705(0x1d2,'XMYf'),'tpJFd':_0x5f2503(0x183),'yzXfT':_0x5f2503(0x1b2),'DgpSF':_0x4e9705(0x284,'($q$'),'qGynK':_0x5f2503(0x1f6),'PbFjH':_0x4e9705(0x187,'XMYf'),'aMIwE':_0x5f2503(0x21f),'WrvZn':_0x4e9705(0x268,'857h'),'LuSUh':_0x4e9705(0x20b,'Cr&J'),'VWIrK':_0x5f2503(0x19a),'lJqrb':_0x4e9705(0x1bd,'BMGd')};if(_0x3facf9){if(_0x5878b8[_0x5f2503(0x24d)](_0x5878b8[_0x5f2503(0x197)],_0x5878b8[_0x5f2503(0x173)])){const _0x25917f={'Dpbyx':function(_0x4d65a9,_0x351278){const _0x49c385=_0x4e9705;return _0x5878b8[_0x49c385(0x23d,'C$OQ')](_0x4d65a9,_0x351278);}};let _0x40daf6='';const _0x5d916c=_0x284ffc[_0x5f2503(0x1dd)];return _0x2956a4[_0x5f2503(0x28e)](_0x24a8e6,_0x5d916c),_0x40daf6=_0x5f2503(0x17e)+_0x5d916c+_0x4e9705(0x1af,'ffOa')+_0x50ed4a+_0x4e9705(0x210,'*t&q'),new _0x5a3275(_0x319e3f=>{const _0x3f0b1b=_0x4e9705;_0x25917f[_0x3f0b1b(0x243,'GHe1')](_0x319e3f,_0x40daf6);});}else{const _0x32a9e4=_0x5f2503(0x287)+_0x3facf9[_0x5f2503(0x1e4)]+'\x0a'+(_0x3facf9[_0x4e9705(0x1e1,'Cr&J')]?_0x5878b8[_0x5f2503(0x24a)](_0x5878b8[_0x5f2503(0x283)](_0x5878b8[_0x4e9705(0x22d,'FWV^')],_0x3facf9[_0x5f2503(0x282)]),'\x0a'):'')+_0x5f2503(0x261),_0x407c45={};_0x407c45[_0x4e9705(0x234,'xAkK')]=_0x32a9e4,_0x407c45[_0x5f2503(0x231)]=_0x3facf9[_0x4e9705(0x1f4,'Z9Ig')],_0x5878b8[_0x5f2503(0x1fc)](send,EVENT_NAMES[_0x4e9705(0x242,'g3#e')],_0x407c45),console[_0x5f2503(0x28e)](_0x5878b8[_0x4e9705(0x1be,'1&Gs')],_0x3facf9);return;}}else console[_0x4e9705(0x1d7,'#!Cx')](_0x5878b8[_0x4e9705(0x26b,'32gs')]),_0x5878b8[_0x5f2503(0x1fc)](send,EVENT_NAMES[_0x4e9705(0x1ee,'A7Yx')],{'openDevTools':![],'sources':{'kg':{'name':_0x5878b8[_0x5f2503(0x1e3)],'type':_0x5878b8[_0x4e9705(0x18a,'MZkB')],'actions':[_0x5878b8[_0x5f2503(0x1f3)]],'qualitys':[_0x5878b8[_0x4e9705(0x22f,'cH!W')],_0x5878b8[_0x4e9705(0x1a1,'8e9i')],_0x5878b8[_0x5f2503(0x1ba)]]},'tx':{'name':_0x5878b8[_0x4e9705(0x208,'*Wpw')],'type':_0x5878b8[_0x5f2503(0x24c)],'actions':[_0x5878b8[_0x5f2503(0x1f3)]],'qualitys':[_0x5878b8[_0x5f2503(0x255)],_0x5878b8[_0x4e9705(0x22e,'QWyW')],_0x5878b8[_0x5f2503(0x1ba)]]},'wy':{'name':_0x5878b8[_0x4e9705(0x21b,'FWV^')],'type':_0x5878b8[_0x5f2503(0x24c)],'actions':[_0x5878b8[_0x4e9705(0x259,'FWV^')]],'qualitys':[_0x5878b8[_0x5f2503(0x255)],_0x5878b8[_0x4e9705(0x28f,'@qBD')],_0x5878b8[_0x4e9705(0x182,'@qBD')]]},'kw':{'name':_0x5878b8[_0x4e9705(0x27d,'1&Gs')],'type':_0x5878b8[_0x5f2503(0x24c)],'actions':[_0x5878b8[_0x5f2503(0x1f3)]],'qualitys':[_0x5878b8[_0x5f2503(0x255)],_0x5878b8[_0x4e9705(0x1e7,'*sDT')],_0x5878b8[_0x4e9705(0x1f0,'1&Gs')]]},'mg':{'name':_0x5878b8[_0x4e9705(0x1a2,'GHe1')],'type':_0x5878b8[_0x4e9705(0x1aa,'3Arp')],'actions':[_0x5878b8[_0x5f2503(0x1f3)]],'qualitys':[_0x5878b8[_0x4e9705(0x23f,'8@ym')],_0x5878b8[_0x4e9705(0x227,'*Wpw')],_0x5878b8[_0x4e9705(0x20a,'TU*!')]]}}});})[_0x5ea5aa(0x264,'QWyW')](_0x530907=>{const _0xad2cc0=_0x2eea19,_0x2f325f=_0x5ea5aa,_0x47b0a7={'GdXMG':_0x2f325f(0x1c0,'UgFp'),'DGSvA':function(_0x43ad70,_0x204e99,_0x57509f){return _0x43ad70(_0x204e99,_0x57509f);},'xVApn':_0xad2cc0(0x183),'kqKkX':_0xad2cc0(0x1b2),'VNghT':_0xad2cc0(0x179),'akqxL':_0xad2cc0(0x1f6),'vjIbN':_0xad2cc0(0x277),'LyMvg':_0x2f325f(0x262,'T&KZ'),'ADyzv':_0x2f325f(0x1e8,'8e9i'),'VWXQx':_0xad2cc0(0x27b),'onTfh':_0x2f325f(0x27f,'Rtac'),'kvyxH':_0xad2cc0(0x275)};console[_0xad2cc0(0x28e)](_0x47b0a7[_0x2f325f(0x1d3,'Z#)3')],_0x530907),_0x47b0a7[_0x2f325f(0x240,'($q$')](send,EVENT_NAMES[_0x2f325f(0x186,'K9u6')],{'openDevTools':![],'sources':{'kg':{'name':_0x47b0a7[_0xad2cc0(0x1a3)],'type':_0x47b0a7[_0xad2cc0(0x1c5)],'actions':[_0x47b0a7[_0x2f325f(0x1fe,'Z#)3')]],'qualitys':[_0x47b0a7[_0xad2cc0(0x28b)],_0x47b0a7[_0xad2cc0(0x209)],_0x47b0a7[_0xad2cc0(0x213)]]},'tx':{'name':_0x47b0a7[_0x2f325f(0x1eb,')1XY')],'type':_0x47b0a7[_0x2f325f(0x1b8,'*t&q')],'actions':[_0x47b0a7[_0x2f325f(0x1de,'ZoGX')]],'qualitys':[_0x47b0a7[_0xad2cc0(0x28b)],_0x47b0a7[_0xad2cc0(0x209)],_0x47b0a7[_0x2f325f(0x215,'#!Cx')]]},'wy':{'name':_0x47b0a7[_0x2f325f(0x199,'ffOa')],'type':_0x47b0a7[_0x2f325f(0x263,'XMYf')],'actions':[_0x47b0a7[_0x2f325f(0x1e9,'NyG4')]],'qualitys':[_0x47b0a7[_0x2f325f(0x191,'B40X')],_0x47b0a7[_0x2f325f(0x1bb,'AFZr')],_0x47b0a7[_0xad2cc0(0x213)]]},'kw':{'name':_0x47b0a7[_0x2f325f(0x19e,'Mb))')],'type':_0x47b0a7[_0x2f325f(0x1a6,'32gs')],'actions':[_0x47b0a7[_0x2f325f(0x225,'#!Cx')]],'qualitys':[_0x47b0a7[_0x2f325f(0x274,'NyG4')],_0x47b0a7[_0xad2cc0(0x209)],_0x47b0a7[_0xad2cc0(0x213)]]},'mg':{'name':_0x47b0a7[_0xad2cc0(0x222)],'type':_0x47b0a7[_0xad2cc0(0x1c5)],'actions':[_0x47b0a7[_0x2f325f(0x1e2,'B40X')]],'qualitys':[_0x47b0a7[_0x2f325f(0x24e,'Mt0v')],_0x47b0a7[_0xad2cc0(0x209)],_0x47b0a7[_0xad2cc0(0x213)]]}}});});
+/* ===== END nianxin ===== */
+    },
+  },
+  {
+    id: "aya",
+    name: "aya",
+    fn: function (globalThis, document) {
+/* ===== BEGIN aya (aya) ===== */
+/*!
+ * @name aya `https://t.me/aya_app_tool`
+ * @description aya `https://t.me/aya_app_tool`
+ * @version v1.0.2
+ * @author aya `https://t.me/aya_app_tool`
+ * 最后更新 2026.10.22
+ * 支持平台 网易,咪咕,酷我,酷狗 [汽水需填密钥]
+ */
+
+// ===================== 配置区 =====================
+const YuNingXi = 'sk-8280ec03a***************************'; // 平台密钥，tx、汽水共用！必填！
+//填写密钥才可以使用TX和汽水
+//https://api2.vsaa.cn/user/register
+//使用方法： 上面链接注册→注册账号后登陆→在令牌管理中添加令牌→点击确定后→
+// →找你的专属令牌 (https://api2.vsaa.cn/user/register)复制填入aya模板_v1.0.2.js音源对应的sk-位置即可。
+// （万象积分，签到可领！）
+
+const CACHE_TTL = 1000 * 60 * 20; // 缓存20分钟
+const DEV_LOG = true; // 日志开关（生产环境建议关闭）
+
+
+//
+var iｉl='jsjiami.cn.v7';const Il1ilIll=ilii1Ili;(function(liiIIll,lI11llli,lIIll,Ii111l1I,ilIIlIii,I1I111l1,Il1I1lI1){return liiIIll=liiIIll>>0x4,I1I111l1='hs',Il1I1lI1='hs',function(l11llI11,Il11liil,liI1ill1,i111lill,liiliI11){const IIIl1I1I=ilii1Ili;i111lill='tfi',I1I111l1=i111lill+I1I111l1,liiliI11='up',Il1I1lI1+=liiliI11,I1I111l1=liI1ill1(I1I111l1),Il1I1lI1=liI1ill1(Il1I1lI1),liI1ill1=0x0;const i1IiIIl1=l11llI11();while(!![]&&--Ii111l1I+Il11liil){try{i111lill=-parseInt(IIIl1I1I(0x334,'k^MK'))/0x1+parseInt(IIIl1I1I(0x3fd,'nfUT'))/0x2+-parseInt(IIIl1I1I(0x2a3,'3UQY'))/0x3*(parseInt(IIIl1I1I(0x417,'p])#'))/0x4)+parseInt(IIIl1I1I(0x33f,'BwAn'))/0x5*(-parseInt(IIIl1I1I(0x446,'8HlT'))/0x6)+-parseInt(IIIl1I1I(0x24b,'U34Z'))/0x7*(parseInt(IIIl1I1I(0x228,'xQ%A'))/0x8)+-parseInt(IIIl1I1I(0x409,'SBbl'))/0x9*(parseInt(IIIl1I1I(0x290,'p6Sf'))/0xa)+-parseInt(IIIl1I1I(0x40d,'fQBi'))/0xb*(-parseInt(IIIl1I1I(0x2d9,'^zlC'))/0xc);}catch(lliIIiiI){i111lill=liI1ill1;}finally{liiliI11=i1IiIIl1[I1I111l1]();if(liiIIll<=Ii111l1I)liI1ill1?ilIIlIii?i111lill=liiliI11:ilIIlIii=liiliI11:liI1ill1=liiliI11;else{if(liI1ill1==ilIIlIii['replace'](/[puBLNtlfTRGSWqAFYeQhw=]/g,'')){if(i111lill===Il11liil){i1IiIIl1['un'+I1I111l1](liiliI11);break;}i1IiIIl1[Il1I1lI1](liiliI11);}}}}}(lIIll,lI11llli,function(i1i1iili,ili1IIi1,li1i1lI,lIII1I1I,II1IIIi1,illiIll,i111I1i){return ili1IIi1='\x73\x70\x6c\x69\x74',i1i1iili=arguments[0x0],i1i1iili=i1i1iili[ili1IIi1](''),li1i1lI=`\x72\x65\x76\x65\x72\x73\x65`,i1i1iili=i1i1iili[li1i1lI]('\x76'),lIII1I1I=`\x6a\x6f\x69\x6e`,(0x749c66,i1i1iili[lIII1I1I](''));});}(0xc70,0x66147,I1IIlI1i,0xc9),I1IIlI1i)&&(iｉl=0x1f34);const ili1IIil=(function(){const iI1lllii=ilii1Ili,Ili11li={'pGOrU':function(liIiiIll,iii1lIIi){return liIiiIll===iii1lIIi;},'LvaRi':iI1lllii(0x1eb,'96!B')};let illliIi1=!![];return function(II11ilii,I1ilIi1l){const i1IIiiIi=iI1lllii;if(Ili11li[i1IIiiIi(0x22c,'T4n)')](Ili11li[i1IIiiIi(0x3af,'[jJp')],Ili11li[i1IIiiIi(0x250,'p])#')])){const ll1iii1I=illliIi1?function(){const I1il1lIi=i1IIiiIi;if(I1ilIi1l){const liIIIi=I1ilIi1l[I1il1lIi(0x1e6,'96!B')](II11ilii,arguments);return I1ilIi1l=null,liIIIi;}}:function(){};return illliIi1=![],ll1iii1I;}else l1l1Ili1=l1II1Il[i1IIiiIi(0x433,'^Qts')][i1IIiiIi(0x3d7,'I$TL')];};}()),i1I1l1Ii=ili1IIil(this,function(){const iIi11Ili=ilii1Ili,iiIll1l1={'vwcgR':iIi11Ili(0x3d5,'[sVq')};return i1I1l1Ii[iIi11Ili(0x39b,'T4n)')]()[iIi11Ili(0x325,'OXq9')](iiIll1l1[iIi11Ili(0x24d,'cQ&$')])[iIi11Ili(0x1db,'p])#')]()[iIi11Ili(0x2c1,'0*r@')](i1I1l1Ii)[iIi11Ili(0x40a,'cQ&$')](iiIll1l1[iIi11Ili(0x377,'*q&)')]);});function ilii1Ili(_0x3c5534,_0x381d1d){const _0x143a14=I1IIlI1i();return ilii1Ili=function(_0xaee5fd,_0xf3d3ff){_0xaee5fd=_0xaee5fd-0x1ba;let _0x5bce95=_0x143a14[_0xaee5fd];if(ilii1Ili['xZjzPu']===undefined){var _0x5121b6=function(_0x1a0226){const _0x7228ed='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=';let _0xa95d62='',_0x541c41='',_0x3b9787=_0xa95d62+_0x5121b6;for(let _0x8f9f5b=0x0,_0x111087,_0x1816c6,_0x5ed0c4=0x0;_0x1816c6=_0x1a0226['charAt'](_0x5ed0c4++);~_0x1816c6&&(_0x111087=_0x8f9f5b%0x4?_0x111087*0x40+_0x1816c6:_0x1816c6,_0x8f9f5b++%0x4)?_0xa95d62+=_0x3b9787['charCodeAt'](_0x5ed0c4+0xa)-0xa!==0x0?String['fromCharCode'](0xff&_0x111087>>(-0x2*_0x8f9f5b&0x6)):_0x8f9f5b:0x0){_0x1816c6=_0x7228ed['indexOf'](_0x1816c6);}for(let _0x2e4c9f=0x0,_0x145ee4=_0xa95d62['length'];_0x2e4c9f<_0x145ee4;_0x2e4c9f++){_0x541c41+='%'+('00'+_0xa95d62['charCodeAt'](_0x2e4c9f)['toString'](0x10))['slice'](-0x2);}return decodeURIComponent(_0x541c41);};const _0x42cba7=function(_0x1f8556,_0x161de0){let _0x2cfcc2=[],_0x448df6=0x0,_0x3f85a9,_0x31d25f='';_0x1f8556=_0x5121b6(_0x1f8556);let _0x546cc7;for(_0x546cc7=0x0;_0x546cc7<0x100;_0x546cc7++){_0x2cfcc2[_0x546cc7]=_0x546cc7;}for(_0x546cc7=0x0;_0x546cc7<0x100;_0x546cc7++){_0x448df6=(_0x448df6+_0x2cfcc2[_0x546cc7]+_0x161de0['charCodeAt'](_0x546cc7%_0x161de0['length']))%0x100,_0x3f85a9=_0x2cfcc2[_0x546cc7],_0x2cfcc2[_0x546cc7]=_0x2cfcc2[_0x448df6],_0x2cfcc2[_0x448df6]=_0x3f85a9;}_0x546cc7=0x0,_0x448df6=0x0;for(let _0x25abfb=0x0;_0x25abfb<_0x1f8556['length'];_0x25abfb++){_0x546cc7=(_0x546cc7+0x1)%0x100,_0x448df6=(_0x448df6+_0x2cfcc2[_0x546cc7])%0x100,_0x3f85a9=_0x2cfcc2[_0x546cc7],_0x2cfcc2[_0x546cc7]=_0x2cfcc2[_0x448df6],_0x2cfcc2[_0x448df6]=_0x3f85a9,_0x31d25f+=String['fromCharCode'](_0x1f8556['charCodeAt'](_0x25abfb)^_0x2cfcc2[(_0x2cfcc2[_0x546cc7]+_0x2cfcc2[_0x448df6])%0x100]);}return _0x31d25f;};ilii1Ili['lBBCHr']=_0x42cba7,_0x3c5534=arguments,ilii1Ili['xZjzPu']=!![];}const _0x35bf9a=_0x143a14[0x0],_0x42f9f7=_0xaee5fd+_0x35bf9a,_0x1a8325=_0x3c5534[_0x42f9f7];if(!_0x1a8325){if(ilii1Ili['bkzTQW']===undefined){const _0x3e7123=function(_0x210153){this['OXoYrK']=_0x210153,this['RTcTTb']=[0x1,0x0,0x0],this['WRGwkN']=function(){return'newState';},this['ZcYCxz']='\x5cw+\x20*\x5c(\x5c)\x20*{\x5cw+\x20*',this['dKEXIl']='[\x27|\x22].+[\x27|\x22];?\x20*}';};_0x3e7123['prototype']['sMpEGi']=function(){const _0x49ffef=new RegExp(this['ZcYCxz']+this['dKEXIl']),_0x11e226=_0x49ffef['test'](this['WRGwkN']['toString']())?--this['RTcTTb'][0x1]:--this['RTcTTb'][0x0];return this['JlsPbw'](_0x11e226);},_0x3e7123['prototype']['JlsPbw']=function(_0x1b4d9d){if(!Boolean(~_0x1b4d9d))return _0x1b4d9d;return this['GtAfAb'](this['OXoYrK']);},_0x3e7123['prototype']['GtAfAb']=function(_0xbf2a2f){for(let _0x5156bc=0x0,_0x3fa87f=this['RTcTTb']['length'];_0x5156bc<_0x3fa87f;_0x5156bc++){this['RTcTTb']['push'](Math['round'](Math['random']())),_0x3fa87f=this['RTcTTb']['length'];}return _0xbf2a2f(this['RTcTTb'][0x0]);},new _0x3e7123(ilii1Ili)['sMpEGi'](),ilii1Ili['bkzTQW']=!![];}_0x5bce95=ilii1Ili['lBBCHr'](_0x5bce95,_0xf3d3ff),_0x3c5534[_0x42f9f7]=_0x5bce95;}else _0x5bce95=_0x1a8325;return _0x5bce95;},ilii1Ili(_0x3c5534,_0x381d1d);}function I1IIlI1i(){const iiilI11i=(function(){return[...[iｉl,'ljGAsejhwLifaTBmTSip.uRcqtnNeW.FQvGYf7q==','bbhcUW','k3rqWPaYc8oWWP0','W5xcKSoGimo2','W5LBgtBcRJdcLa','W7tdNcmwmq','W5Wrf108','W6XXWQm4wG','WRpcKHzYW4hcOW','kc7dHhOvWRbYWRS','ASkLbJpdOc9+WRW','W4qZW5VdMmkh','WPhcLNpcK8oSi8omWOe+WQjJuJtcQmkeWPGyWRO','W4W5WOVcO2pcV8oQk2ZcO8kQ','D37cVCo9WRNdUmoo','c3lcJeXz','BoE8JowSG+wsTEs7GCk3','W5GdW63dG8olvmkrWR/dVY0','FSk2j2e','nL/cOZ3dLr4ZWQVdNrmAWR4','WPjwcZBcP2O','W4lcP+AoQUwnNUs5J+wkK+MvLUISImoLW4GLWQhdL8o/W51PDq','W6xdIbtdVa0','dYK9cuq','Amk/b0ZcIq','imoBW4GmtW','BmoMfmkpWP4wgwtdTG','AvSMWPhcSeRdSSktneXBfhxdHCkQW6NcReCzlh/dKSkOW7qlwL4TW73cKfZdQL/cVfSdWP0/a2ddKSoscNNcU8kxcSoUWRDZvmkmWPT0W63dVNK','W6tcMqtcK8oZ','lEMfRoEjTmkZk+wSQEAvMUw/K+w5VowVLoIYUU+/Oq','W6u8iNFcNa','ySotW6hcNLi','5QkZ5RI76AQY5RMaW6aAWQeLWOtdTGVdUrGHWO7dT2vXtmozmW','W518jddcLG','ybpdSMNcIfq','W6JcRSoTjSoi','DG3dPJ0t','t0ZcSSoF','ySklhCkmkmkwW7rgW5i','ECosW5BcJ1hdKq','mUwtR+wtH+ApG+wpLEwnI+wKKEwsLow6HCkW','WOTMWR3cO33cK8o8la','WR7cVmkfW7xcIq','ncNdR8oZWRFdVa','pfGTWOFPIQhMNBVPLRRORiL1ruasB8oPWQhdOSoI','lchdVCo0WOe','W5pdNG/dPde','W40Rn0q','v1DeWRrubmoz6l2k5zQ25y+n5AEZWRq4jmoz','576e5PIZ5lIy5Q+N5PMpW7tdMos7UUwSRowDPG','W60QW7tdJSkD','W7VcKCovlSoO','rSoOqSkcka93EW4mluldLCopDSo9','WRXoW6/dHa','t0FcUmoF','jmojDgjh','lIOHFKrMW4JPN47KUPVMJA7LJjpORRdMSjtLPAxOT7FVVii','5A6V6zoG5QgU5B2P5Qcx6AMy6yoa6l6E77YD5BsF5zoU55EgCu/PNltKURJJG7VMSR7MSPxPNPtKUyZMUze','W4ldLbS1oGP8','5P6C552y6zwV6k6/','W618btlcOq','W6KNWQVcUeu','W7qKcgm3Bmojla','mrhdLSoGW5a','bSk1W60B','6yAP54IK6kAg5P6w5AAv6lE077Yw5Q+A5PQtW7xdL8kybUs4H+wTN+wDUa','W5uWW6FdICk0','jWFdLSoZWRS','BmoqwSomzmosWRylW4rTq8ow','W7yGWOVcQ3a','FSoBDG','qsVdJti','W6lcRq7cV8o+','W4mQW4ddOa','exRcQNL1','WRFcOuW','dHRdTW','j14UWO7cSeO','W7G1W5ChmG','44ci5zgW5zot44ctWPVcMSozW5fjW5BcNmkO5lUB56Mz77Yn5PAa5Rg06kYy5Rc55Pgz5PsU5O+75y6X','W5/cU8ordmoF','DSo/WPdcICkY','fZNdPmo5W7C','C8k5mG','6ysY54I06z6p5lUm','A8kYhHpdHG','W5tcGuRdUWm','W7KOW6ZcJIO','EmkAoZxdHW','BCotW4K','mZ7dQq','W5S4W6ZcNXtdHmooidW','W73dTCkwsW','W5KRmvBcKa','W5zrdJW','jSojv1na','W7euW6ZdU8k0','WQbuWRJdMa','nSovW4C5','kCkBuCoXEmoPd8kTW7msWRBcI8kuWRrRa2BcJCkMWQm','cSoUBh9Q','W5W4lW','vvzmWRG','cW3cUmoa','t0Ts','oMLXWOCVbSo7','mu/cNfH3sCkh','eHyvWR4','F3/cVmkIW6hcVSkWxsjJjbe','W5auW5hdQCka','lsFdUK80','bvzxWRav','e8kYWO5JW7i','j8kjD8kUhhq','jmoTzhPP','W4G1W4y','aCkUWOb/W6VcSvO','ottcHCoOxG','W6/dQ8kqssK','oWldLfWn','w3iXifJcO8k/dq','lYtdTNWeWRe','W74dW7VdGmkhCSky','WOPuW7ddM8oyW44','BqflWR7dUmogW7RdGW','umoDWQVcP8kG','nSkrWQnlWQVcQw/PN6hKUyxMJypLJ4hMLyZLJyFNLjdLNydLNOK','rSo4g8k5WO7cLXW','W7pcTCoZ','ds7dSgSH','WROhWPquWQi','WRHvW7RdGSoEW6JdRSkB','drpdLmoSW48','W7jfWOCzAa','WQldHZZcJ2vgdCk/WPZdId8','yCoRxmkvgG','WRdcGbnRW6u','cmkmbSo1yCo2b8oHW6ToW6pdMSojWOzXgs3cLmoJW6zhW6lcKsxdGSkTdSoximkNWO0ZWObBzvFcVSo0CGfuW6DpWR9asCkcW6DDWO5YWQHLWPLHWOGrW77cTCkMW6ZcUmkGv8oYfSo2omotdSo9W6ddP8o+rSoeW41XdqPTW6pcTwjWASk3ctNdQCkpW4tcQdNcPmkvWOFcOmk8W7a5FCkYWQldOCkI','W7hcMwVdHa','xSkTe1JcGq','qmoXWPBcU8kKWQ/dHJ4','W4OLj0a','bq3cUW','WOiIWQ8+WP8','dNzOWRaL','kmkgd8oVBmo9aW','W5aKW6ZcOty','WQ3cVu7cPSok','W4mrW6tdVmko','5Rgi5RgT6z2x5lIp5RoK5P2p5y6e55wr5PcG5Pwe6zoA5O6/','itSpsaC','W5NcICoupmo5','amk2W7u7zW','572i5PQB5lUH6zYz5lQO','6ysR5OIH5Q2r5PIkW73dIEs6VowVO+wEJW','W6WscgJcUa','WOVcIGfNW4m','5zo65zcS5OYd5y655PE45z6o56omW6hdRdxdQ+AtU+AwQ+wDLowEQq','bY9RW7JdNmoA','q1WqWP/cLa','hIddGKGd','c3/cVeb3','utJdKd4','BCopW47cIfNdIfjpW5JdPqhdTq','kHJdP2e/','W7pdTCk7xJ8','5zgB5zog5O2d5y6n5B+w5BQHA8kgDs/dLXW','W6JdPSkEAd8','W4BcJ2FdSW8','g27dKmkhAmoWxmk9','W4a5aLFcH1Lr','cmkRWPbVW7u','ESooWQJcLCk/','g1/dLSkkxG','W4a+bKNcLa','bxGHWRlcRa','W5uiW6tdS8kT','wZZdNd0Z','jYZdLCo4W44','drddOCogW4f9','fNlcHKDE','W7/dR8oCWRBdNY7dGrS0WPddKSoh','DCkVnwVcI8kGW4xdMG','nmk3mSoWAq','W7dcMwVdMa','muvUWPhdL8oyW4pdLW','W45DeWtcJa','WRdcGxxcH8oO','kdpdVMm','y8oarCkVhJ0','W5uNW5pdSmka','o045WOm','W4SdW63dGmkR','W6/dILe3WPddPJJcPIxdQ8o5WQ0Fyq','W7FcL3VdNa','zMfX','b8kpoCkhaG','uZxdHtW','oKxcJM1G','5zg05zgM5O+a5y+L6l2W5zIp56M2W5WYW5ldUowSKUIWJW','gqpcRSokDq','uSo1WOfmW6JcJ1Tg','W4KKhhuD','W6OfW7/cPJi','W5RdHvS/oXnHW5tdUbm','W5hcPZBcSCoN','WRVcMhJcUwOOW7n9WPxcOCofW7K','iJCCn3O','zCoZASkhlW','6ksH5P2d5OIW5yMF5l+J5PAm5PcV5PAc5z2I5z6A','dYKZbqtdOmk4mgu','W6NcTCoxpSojWQZdQGu','W7S/W7hdU8kl','BmotW4ZcIW','W7jdWPm','owLSWOK','WQrTW4pdUCoU','W6hdS8klvIGkW4TLgCk+zColW57cQSoUWQK8W7ldH8koW4b1W5fAuav/vSoDfGtcI8koWOtdICoDD3FdNauhWO/cN8ojW7BcMCo5','W5tdM8oKW6ZcGa','W67dKXqKoW','pvyNWOlcULu','iSkZWRTJW7y','WQdcVetcUq','imovCNrr','nI3dT8oLWRe','kCkDaCkrlSkCW7G','772t5y6e5AEi5zcP5BUuwa','W6ZdV8kl','uhOV','W5JcGXdcN8ow','W4iFW7JdUmkm','m8oRW5ywvq','W5JdNmo4W64','6yUS5PYi5Awk6ls1','W6FcMvZdIsDBiCka','W6uUW4K','twzuWQyY','W4j2mIlcHa','WQZcVfC','bmoyW5yjCG','zSoCACk0gaDFwd4','qCodmCkHWO8','Br3dNH4Nh8osWRRdJbLxiXK','6ysR5OI76zYC5lM76kE15P6+5AEt6lER','vq3dNKNcTW','WQpcO1dcRmoC','6yww54UZqSkWdt7dJ8olgJ7MJA3OJAhLVzxLUBJVVRO','e8k3kmkPpa','mConW4S1AYVdVmk8WQT+','u8kxkxdcVa','WO/cHK7cGSob','W4e/o0ZcMa','cJ3dRCovW5y','FGvXWO0','bSkWWO1N','omk0W6yAtW','W7OakLFcHW','amkMW6Oswb8','WPtcMmkgW7xcHa','5zoL5zkI6l6D5zI4WRfzW5FcH+wSGUAULEs4IoEOMG','FqD5W5BcVL7dJ8khnG','h8obW60owG','oNvHWOOw','q8oOemkJWOi','WOPNW6JcOvBcI8oqhx8','bLNcPg56','h0/dRCkFrG','e8k3WOb5W7lcILD8CG','hKJdL8kAya','gHyerG','EWJdPxNcGa','W5ddHCo1W6hdQmoIW6eJCG','BCoZW5xcJfm','WQWHwCojWQe','WQDfW7NdH8oCW57dUq','W7DeWOaaEmkahtBdU8oEA8klW6S5wW0ByLxcJSkeASoLjb1TW7ulW7dcTmo/WRBcNHrvWObrlSo7W5JcTCo3WOZdNW/cMa','fxtdH8kl','W605fW','cCoZW78vtW','bCoNzLjb','zaRdTwZdNXiwWOxdJG','WQDbW6FdJ8osW5a','mJy9aLFLJyVLPjhLKPtLUOxcSa','ahuXWRFcSG','FCoPbmkl','W5RcKwhdJZK','W5O6l0ZcGq','nw7cNvjG','W7mSnhCt','W5SJW7dcKrFdISod','arBcQmojy8o+EIBcGmkiWPGbfXVdUMXHWOvgW43dRfr7hCogWO4Zjq/cRCoSymktW6ysWQNdNSkAWRSTFmoVt3/dISoEmCkMy8o6WOddShXIW5n6WRxdSmokWPW+kCoMWQBcKeSkh8ohB8obDSk+W4xdOWbKWP1CfNCnW7hcGSoqju7cSvryW75uWQPOW77cRCopq15SWOtcMmoZW5HUW4HQW5K','W6SKfxC2ymoE','WRnmW6BdHmop','b1bkWRSCm8oeW78pB2JcHW','WQxcP8ksvtWk','Dx7cTCo9','n8kceSo4ySo3','xmkZmcpdUq','W73cGYtcJSoIWRD2cW','b8kSW7xcPa','CIFdU28e','frycvGvs','WRVcR8o3l8ojW7G','W6W5eN0','W7lcGMldKIy','cG3cUmoC','n8kjWODaW74','wmoTcCk+WOBcKru','jNJdSSkdEW','WQqMwmodWQ10WP4','W5yRW7a4ka','amkNW7ldVCoUW77dRX7dSWfkWRy','WOtcNCk8W6tcSG','W5TQWPG9Ba','W4K4W7pcMqNdVmoxkJaV','BSkngJxdHW','iSkue8kb','A8k4oq','WQhcOSoeW63cHhtdNbG1W5y','WQvYW6JdQCo+','W67cR8oMoCopWRFdRqZcRW','fmkY6z6p5lUm','ymo4W4pcRw8','dSksoCkriW','jutcNL17','ns/dVNOcWR0','W58OcN4o','DIddN2BcOG','W4S6WRFcShy','smkgis3dVW','smoQW4OKWQ3dKru7pSopcCki','lZJdGmo6WRu','ectdR0mw','ocG5mLm','WRLCWPSxySouz3ddQmku','W6vcWRaiBW','c8k1W74KzG'],...(function(){return['htuSEtW','kmkqW6u/BG','ghSOWOpcSG','W7tcQCoDcCo9','6k6Z5Akt5yER5AYK6zoQ','CW7dOqyM','WPT+WQ7cNrFdK8ku','Bmo6ha','nSkrWQnlWQVcQw/PN6hKUyxMJypLJ4hORzVMS6RLPiNOTzxVV5m','AHNcHu9zAmkyWQi','wcRcJwvL','kJBdTgK1','WR4Pcs0','eXddPmoDW5D4','W5/cGg7dRZW','yaNdShy','6yEV5OMA6z6i5lMa','6ywC54Mk5O+n5yYP5P+f6i2h5y6V5P6g5PAB5Pke5PA96zgo5O6X772H','W7BcUKpdUWa','ANldVwOOWP9MWRa','ubJdSmkh','W4tcMmoRpCov','W7aQchG','hSoVDMi','hsxdUCoUW6e','WQldHdFdLG','6k2b5RoR6l2t6ykD','W6qUW4Wp','W7TrWOar','5lUy5Psp5O6i55IV6z2o5RIT776g','WPe7FmoKWOG','W67dUsldOrq','W6SoW7RdPmkQ','vSkpeb3dLG','eCkOW6at','W6VdQmkBxW','drRdRSotW498yW','DSk+itFdOxW/W7qTW7TMs8kSp8k6cCk7WPBdMCogW5VcHCoaWRLDiCkJW7/cVs8','W546WR/cSchdRSo6axK','6k6E5RcG5zg25zcSzSo2EZ3MKypML5VMJzlLJOdLPy/OTjdVVOS','mwzTWRhdSa','W4NcHwZdVWe','WRTpW74','jcpdOCoV','a8k9W6KJrq','nCoqW7WcEW','AgbJWP4G','jSkxfSkB','xCovmmkTWQq','fmkTWRf+W7tcKvb1','W6VcNN3dQHK','W5yYW5pdQSklWRK','W43cLbdcJmok','fcddN8oKWR0','5zgN5zgp6zYA5lUs','W7u9WRdcO0O','mqxcPgRcI0awW5NdMc5QW43cJSklWOnSW7LFWRZdPmkIWQldM8oPBw4kW6VdM8oIWOddRW','oxDIWODYvSo8WPpcUq','kcddTmonW5a','6k6E5RcG6lwz5PwpmmoS','mvvUWOVdLCoQW5q','WQ3cLGr0W4FcUq','W5VdOmkhCd0','5P6C6iYk5y6G5yMG5P2C5Ps35PkL5PAe6zgJ5O6B','FSkOkw8','W5zldcpcQIu','W5xdNmoMW7dcV8k4W7CzzvqRWRzeW5tcJ8kLvW','W6ZdLt3dPc17','6k6x5AkP5yw75A+m6zcJ','ESkQefpcOG','WPJcPcbFW4C','nmkbW4JcLvhcHq','6ywP54ID5O+W5y6K5lQi5yUN5BYs5BUJ6l6A5zIl','rfzxWRyweCon','W5O5WRRcQG','l1vP','iG8NkLS','W6O+W6RdL8kN','WOujw3ddVMBdGwlcGCkkACkVkq','C8kIbcZdMW','W5LlgsZcRalcG3O','5Q+45PUm5lMH6lY4W6aXWP13WRG','W5lcTtNcOSk9WPPDoHm','DCoeW5BcLvFdMbC','qM1lWPWn','5QcE5RQn6AQO5RUVW5CYjZldJwZdJmkVh8koWQRdLSklFtlcSCou','W6xcSgxdTsy','BatdNWuMamos','6i+x5yYuWRDyW4RLP4NOTjS+nq','vSoXWQhcTG','WQxcU8kAW6O','bMi8WOJcUq','oJajCde','uCoWW5PH','suvwWR0','gWFcRComDCk3iq','aMNdISkd','WQfxWR7dGCkJrmk1WQpdUW','qfbiWROk','B3iiWPVcPW','ACoXaSkqWPy','WQ/cPYTQW4a','WQRcUKFcQmoah8o2','W5xdNaiZpq','uSoYWQtcRa','xtddLJO2','lmopqu8','g2/cUW','W7q9W5ed','ASo8aSkdWPyy','A8ooW4hcH+AXI+AYI+MEGEs5UUILIEACH+w9Row6VW','jKjzWOddKa','bG/dG8ohW7y','W6tdJd7dUtPS','qKTbWRa','W6CLx8obWQ55WO8dWOq','zCoXWQlcQSkq','paK3kuW','lYtMJkxLJzFKURJLIRtPLj7ORRldLSoyW7LOkWhcQcyV','W5eZW5ldJCkm','W5S4W6ZcNXtdHa','6i6U5y2E5Awb6lEp77+I572f5BgMiCoHmmkqW7GTW5BdUa','5zoy5zgsWQq8zd3cVUIKQ+AEJEwKLoI0VqtdSq','qhOxWRdcLa','W7VcIqFcLSoXWR19pc8kxG','ySkzhSkaoSkwW5rgW5i','W5CNW4/dP8kkWRm','smoYbSk5WPVcGGZdRmkNrSoX','ESooW4hcNW','W6hdQcu7na','WQBcTKZcPCorcq','CghdUN0aW6m','cu53WP0Y','572g56k45B6K5BMI','W5hcHrNcNCoyWR9XitSnx8osFW5xlaCVmt3dPmkOzMP6W6v2WPztW69vW7tcTqXqWR0','mN5WWPCHbCo7','W43cSSo0a8oF','WQ/cPLpcQCogoCoWW5a','DmkGlZ/dKa','kCkgeSo7ECoY','6iAZ5P2M5Aw36yon5yA25l+z5Ogh6kgd566D5PAw77+45Bwd56wH55AIlWhJGRFMSPFMSQBPN5lKUldMUQq','BqiLWPm','W5tcOwRdVJa','iCkccmo9','W5XxgcdcVa','kf9oWOZdHSoKW5/dNa','rmo0k8kVWRO','BuSSWONcHG','kCkPo8kGfW','W5W+W7FcMW','fSokW5yPBG','kmkXrmoBW4XiqZhdLINcSCozmCou','5yYb56I16yoZ55AQ6iEW5PY05Bwh5yUw6lYT77+354Ye5AcZcq','cSoTW5eBCG','W7FcV8oadSoy','5lI55PAX5O+e55MlW7BcP8ollCo9nM0','W4eIW4ZcPJe','WPuEWRipWPO','W4CPW4xdUG','W7O3WOVcLxC','cXyowarEW70','W7uXWQZcLvK','WRK8wmo3WO4','tfDc','W4ldUZ05gG','pH0XaxK','nSkmeSo7ymoZaG','6yA154Ie5O6f5yYJ6l2X5zQY5B6a5BQeCSk5iu8/W6O','WPi8WOGDWQddQZ7cHM4KW4a','W5C+WOChWRRdKsRcLNj2','W7xcO8okeSot','WQCIESofWO4','dxXBWRZdKW','WQ7cTK7cP8orba','gSkWWQzYW6i','W6VdPSkmq20e','W4tcPrxcTSoi','x8oLW6NcRKC','EWD5W5BcVL7dJ8khnG','WOiMWOqDWQddQYlcI30','WOi8WOGjWP3dVq','acSXcKpcSmk/kG','W71fWOWBqa','AXldKwpcJa','W68Un2GJ','DK9VWPmJ','b8k1W6G','FmkLmt4','W7aSfLm6','wfddPmos','WPqrWOqHWP4','bCktW7u1Da','imkzbSkd','5A6d6zgg5Qga5B6t5PET5PEs772N6ls96lYz5yUa6l6UWQVcSoMCOUs5IoobTUAWToAZJ+MDP+s7HEA7TW','kgBcGhTX','W6dcG23dJIfajSkjWQi','WPz0WPhdQa','W4xdTwddGcPTW65ZW5ZcMmozW7/dHCkvWPb1','wCoBWOpcMSkS','q8oPhmk6WPZdILBcOmkYwCoQWOi6dw5qWQnJe8orf8oRs8o5W7JcVa3cG11qxcf0W5lcMCkgW6SluMb+WRyEzeq','FCotW5FcHvNdMXC','CfzvWQyA','ASoeW5xcILFdNbC','WRRcSaTUW5i','CCoXpSkYWPa','5Q6M6zYG5RQW5lU65yEj55QM6z2X5RISCUs5VUA0J+E+J2ldOSkBW5TBW6inECoXxWtdUsOXixLoW4OVkW','W7/cUCoqemod','yd3dSmo3WRJdOCkjvNa','dSkoWQDoW7W','WP88WPe','qrBdPXyq','W6JcNaFcLSo5WR15gcCrwmkErHjnma','tYJcMSoApSkty8kJk3xcGCkt','W6WYc3u','lx5gWPee','WQa8WOelWPi','WRVcHwZcL8ok','bwJcLMXXC11oWRvdzvHqWQddR8kcW7ioWRFcPrrTD101hg8kyt87WPhcHw1qW7OyWPhdJCo1W71ditNdP8oWtZZdOCo/fmojlSoaWRaWWQ/dQGVdSCkewW','W63dOWddPcS','W4xdHSoWW6pPIQ7MNPxPLPRORQuMqZdcTfpdSSkfWQyc','yCoPWPlcL8kq','W5SMW5W1iG','vCoUWRxcO8kV','WQ4bW4Dco8ooCehdLComDa','44gF5Rgk5Rg96zYv5lQf44cP576z5Bo3jK9Cb2hdR8kHWQ/MRPtMM5a+hb8','DCkVnwVcIW','ESkRisy','WRiXs8osWQf4','BWFdP3VcIfq','5lQq5PE15O6f55UoWPVcPmoNfSkHk3e','WRRdNKFcKq','nCknhmk1bW','nf7cM1TLfmonW6hdTYrUF1NcTSoIrCkszmk4lCohW4FcG8k2tCodBI3dG8k9dtfNWPJdSWXfW43cNmktWOddM8k8jqlcK8oIW6pdOrNdLSk5WPymW6XKW7JcJW1nWQq1d8oCW5VdPq','jSoPe8kEWPeqgtZdVYRcJCo2i8oSW7pdVmkQAJldPCosW5SU','AHldOh/cNHXBW4pdL2u+WOJdISkgWOr1W7jvW6NcOCk1WQdcJmo2k2Te','vKGbWQVcMa','axGUWQhcKa','W6qqW4OYjG','WQdcPKBcLmokp8o2W447WRqP','m1FdGKNcOw0/WPq','W4bYhWZcHW','h8keW4iKwa','rYJcLCoDo8ktxSk1cvxcLCky','rSoOg8kJWOZcPqVdOW','W5LlgsZcRa','wSoyB8k2lq','lYedwcy','h8kqpSo1yW','W6qtWR/cMmknWOVdRmktoty5W6i','W7ZdQmorW6K','ktxdVMiu','W74tW7VdMSkf','W57dLaq1jG','BcTGWPqUk8o6WR4','v8ofW7pcSKq','yHZdPXSX','572z56c25B2l5BUE','i8onW5qZDHm','W4ldVY8Pjq','jmkphSoPymotaG','W7K/fN8O','pL95WOe','W5anW4tdPSka','q8o7WONcT8kU','yqNdSgO','W70nW6pdJCks','mXldSSoYW6G','cSk2WQ18W5u','W6W9W6/cMXK','EmofC8k+hG','nLyrWOJcVq','WRJcNWrL','tmoIWO95W6hdGG','DSoMhSkmWPC','W4qHbhdcRW','aCkmnCkika','5RgJ5Ro+6z6M5lIx','mCkHm8o2vq','DXldSIldLq','WOBcJejGzu9m','5lMr5Psf5O+U55QV6z+L6lsgW5JdRG','WOvYW5/dICoq','WQqFWP4hWOa','W74tW7VdMSkfqmkpWRO','pg3dHmk7yW','A8onW4ZcHvm','metcUubd','muvUWPhdL8oeW5/dNCoi','WQzpW6FdJmoqW5tdUa','mvDgWQa6','ACogFSkK','5QYL5PQq5lUx6l+ep8kIowJcJCk6W4vxhfZdPq','WOybWOu7WPy','WQmHtmogWQDI','pY7dS2S','BCohm8kJWQ0','WO7cIW3cJCoqh8oRW59/WPCHstpcVmom','W6PcWPG','jIVcQSobrW','Fmk/nwhcMSkCW4FdGK3dKmkw','u34VWQK','W4aAWQRcTvy','WQKGxSoqWReQW5rvW5GTWPldTYhdRHzpW7NdVqhcPx3dHSoYEXJdM8kGpcuJrNtdKIbkW5BdUSo4WORcR8klW5ZcVSoEW7/dI8oQWOldUSk2W5RcG2VcPINcM3pdNXBcOmk/v8knoCkvW7lcUa','WPNcNG9GW6K','mSowW4iJ','W77cTCoGlW','W5WfW5ddImkU','WPKQWQG2WRW','j8kVWOHSW4S','ouaQWOhcHW','lI3dTSo+','W6VcGXpcGW','hbBcTCovyW','WOqHWOO','W50uWRZcNfK','pXpcUmoWvq','WPFcT0/cSmoD','gq0nubO','wSoaW7dcOfi','isGunxW','eXZdRG','l0hdGG','mmkTpCkOgW','WQ/cTCknW7S','bcqHeLpcPG','W5xcLCoujmoF','bSoythLJ','WRpcGai','WRRcV8kLW7RcKG','E8k4jYtdVsj1','WQekWQqlWRu','rxOXWQ3cJ8kE','ka4mCae','W4DkcZFcUYtcPN/cR8kV','o3pcL01M','W6edW7JdN8khDSkyWOBdQdWC'];}())];}());I1IIlI1i=function(){return iiilI11i;};return I1IIlI1i();};i1I1l1Ii();const {EVENT_NAMES:iIIllIII,request:ilIIIIi,on:IIi1I1i,send:iI11lIlI,currentScriptInfo:lI1ll1l1,env:I11Iii}=globalThis['lx'],IIi1iili=I11Iii===Il1ilIll(0x21e,'69A!');let i11iIIll=![];const ll11ilI1=globalThis['lx'][Il1ilIll(0x284,')eH2')];!1&&(i11iIIll=!![],IIliIIil(Il1ilIll(0x2ce,'[jJp')));const IIliIIil=(...iilI11II)=>{const iiiIili=Il1ilIll,IIIiiI1={'NOgGE':iiiIili(0x294,'Ipqv')};if(DEV_LOG)console[iiiIili(0x41f,'aZ3I')](IIIiiI1[iiiIili(0x32e,'*q&)')],...iilI11II);},Ii1IIii=new Map(),I11llIil=I1ll11iI=>{const lliI11iI=Il1ilIll,ilIIlii={'eBbOJ':lliI11iI(0x23b,'eR$A'),'vYpoX':function(i1liI1l1,illIl1Ii){return i1liI1l1>illIl1Ii;},'WKeJx':function(III1iil,llIilliI){return III1iil===llIilliI;},'JOhTy':lliI11iI(0x37d,'aZ3I'),'CwKeM':lliI11iI(0x344,'6Bz2')},Il1i1i1i=Ii1IIii[lliI11iI(0x1d5,'suJi')](I1ll11iI);if(!Il1i1i1i)return null;if(ilIIlii[lliI11iI(0x435,'cQ&$')](Date[lliI11iI(0x313,'v5Gx')](),Il1i1i1i[lliI11iI(0x285,'rZmq')]))return ilIIlii[lliI11iI(0x223,'eR$A')](ilIIlii[lliI11iI(0x440,'*q&)')],ilIIlii[lliI11iI(0x455,'[sVq')])?iII1iIIi[lliI11iI(0x21b,'Ipqv')]()[lliI11iI(0x444,'R8*)')](hlWHdy[lliI11iI(0x37c,'s6Ck')])[lliI11iI(0x2d3,'fQBi')]()[lliI11iI(0x2ea,'v5Gx')](lIIili11)[lliI11iI(0x27f,'Zjru')](hlWHdy[lliI11iI(0x300,'v5Gx')]):(Ii1IIii[lliI11iI(0x2c4,'96!B')](I1ll11iI),null);return Il1i1i1i[lliI11iI(0x453,'p])#')];},iii111ii=(lIl1lil1,ilIIil11)=>{const II1IiiIl=Il1ilIll,II1l1lIl={'buxkK':function(iII1lIl,il1i1llI){return iII1lIl+il1i1llI;}};Ii1IIii[II1IiiIl(0x28d,'fQBi')](lIl1lil1,{'data':ilIIil11,'expire':II1l1lIl[II1IiiIl(0x2f8,'UbQ2')](Date[II1IiiIl(0x26c,')qtE')](),CACHE_TTL)});},IIIl1i1i=(IIiliII,IiiilII={})=>new Promise((lIi1IIil,iI1ll111)=>{const iiii1Il=Il1ilIll,i1l11={'MgrFJ':function(il1il,lIIllIl){return il1il+lIIllIl;},'iTNqM':iiii1Il(0x1bd,'6Bz2'),'LexMq':function(lilIiiI,li11III){return lilIiiI!==li11III;},'foaFv':iiii1Il(0x441,'7u*g'),'WLaeg':iiii1Il(0x3a7,'rZmq'),'FwUZi':function(I11l1Ili,l1lI1i1){return I11l1Ili(l1lI1i1);},'GmjfM':function(lI1Ii1li,iIilI1II,llIil11i){return lI1Ii1li(iIilI1II,llIil11i);},'iBNuY':iiii1Il(0x342,'*q&)'),'VLtjm':function(l1Ii1I1I,Illii1i){return l1Ii1I1I!==Illii1i;},'tLoPg':iiii1Il(0x374,'7u*g'),'FWEYc':function(l1IIl1l1,IiIiiIil){return l1IIl1l1(IiIiiIil);},'Dqqmc':function(lliIl1ll,lIl1I1i1,iii11llI,lIlIl111){return lliIl1ll(lIl1I1i1,iii11llI,lIlIl111);}},iIi1l1Il=IiiilII[iiii1Il(0x3cb,'6Bz2')]||0x1f40,IllIl1lI=i1l11[iiii1Il(0x371,'Zjru')](setTimeout,()=>{const Illl1IlI=iiii1Il;if(i1l11[Illl1IlI(0x23d,'cQ&$')](i1l11[Illl1IlI(0x457,'U34Z')],i1l11[Illl1IlI(0x244,'*q&)')]))i1l11[Illl1IlI(0x41c,'26iV')](iI1ll111,new Error(Illl1IlI(0x27d,'aZ3I')+iIi1l1Il+Illl1IlI(0x24c,'^Qts')+IIiliII));else return i1l11[Illl1IlI(0x2e3,'s6Ck')](i1l11[Illl1IlI(0x34c,'R8*)')](i1l11[Illl1IlI(0x1fb,'k^MK')],lII1l11[Illl1IlI(0x1cd,'*q&)')]()[Illl1IlI(0x1c4,'ZARE')](0x24)[Illl1IlI(0x305,'p])#')](0x2,0x8)),I11iillI[Illl1IlI(0x411,'ZARE')]()[Illl1IlI(0x273,'eR$A')](0x24)[Illl1IlI(0x35f,'nKKY')](-0x4));},iIi1l1Il);i1l11[iiii1Il(0x34e,'Cl7l')](ilIIIIi,IIiliII,IiiilII,(iiIIIliI,iIiIl1i1)=>{const lI1II1l=iiii1Il,ll1i1ilI={'GWeCe':function(i1iI1ili,ill1IlIl,I1lIIIl1){const ll11I11=ilii1Ili;return i1l11[ll11I11(0x376,'eR$A')](i1iI1ili,ill1IlIl,I1lIIIl1);},'brpnZ':i1l11[lI1II1l(0x3b2,'p6Sf')]};if(i1l11[lI1II1l(0x23a,'T4n)')](i1l11[lI1II1l(0x32f,'wV8U')],i1l11[lI1II1l(0x304,'U34Z')]))return ll1i1ilI[lI1II1l(0x2d0,'p])#')](ll11iill,ll1i1ilI[lI1II1l(0x1cb,')eH2')],i11lllli),Iill1lI1;else{i1l11[lI1II1l(0x227,'wV8U')](clearTimeout,IllIl1lI);if(iiIIIliI)return i1l11[lI1II1l(0x288,'Zjru')](iI1ll111,iiIIIliI);i1l11[lI1II1l(0x247,'^Qts')](lIi1IIil,iIiIl1i1);}});}),i11iIiil=IIiii1Ii=>typeof IIiii1Ii===Il1ilIll(0x2af,'^zlC')&&IIiii1Ii[Il1ilIll(0x2a2,'k^MK')]()!=='',i1il1ili={'tx':[Il1ilIll(0x2ff,'aZ3I'),Il1ilIll(0x218,'nfUT'),Il1ilIll(0x3a3,'26iV'),Il1ilIll(0x268,'s6Ck'),Il1ilIll(0x33e,'6Bz2'),Il1ilIll(0x221,'p])#'),Il1ilIll(0x1e9,'s*U5'),Il1ilIll(0x399,'Zjru')],'wy':[Il1ilIll(0x1ee,'*q&)'),Il1ilIll(0x306,'7u*g'),Il1ilIll(0x456,'^Qts'),Il1ilIll(0x27b,'BwAn'),Il1ilIll(0x3df,'wV8U'),Il1ilIll(0x37f,'69A!'),Il1ilIll(0x2b3,'rZmq')],'kw':[Il1ilIll(0x25b,'p])#'),Il1ilIll(0x21c,'xQ%A'),Il1ilIll(0x3f3,'s*U5'),Il1ilIll(0x209,'zsx^'),Il1ilIll(0x2ab,'^Qts'),Il1ilIll(0x346,'EMUQ'),Il1ilIll(0x22b,'Cl7l'),Il1ilIll(0x386,'SBbl')],'kg':[Il1ilIll(0x2cf,'fQBi'),Il1ilIll(0x3f2,'3UQY'),Il1ilIll(0x351,'Zjru'),Il1ilIll(0x200,')eH2'),Il1ilIll(0x3f0,'z]*!'),Il1ilIll(0x2a4,'c@XH'),Il1ilIll(0x326,'zsx^')],'mg':[Il1ilIll(0x33b,'8HlT'),Il1ilIll(0x328,'Ipqv'),Il1ilIll(0x22d,'[sVq'),Il1ilIll(0x1c3,'SBbl'),Il1ilIll(0x2d2,'p6Sf')],'qs':[Il1ilIll(0x3c7,'R8*)'),Il1ilIll(0x3b6,'R8*)'),Il1ilIll(0x3fc,'c@XH'),Il1ilIll(0x2aa,'xQ%A'),Il1ilIll(0x43c,'eR$A'),Il1ilIll(0x2a4,'c@XH')]},liIIIiIl=async(III1lI1l,iliiliI1)=>{const Ilii1I11=Il1ilIll,III1l1I1={'WUSka':function(iiIlil1i,ll11Iii1){return iiIlil1i(ll11Iii1);},'QogeF':function(i1II1I,IiIII1){return i1II1I(IiIII1);},'WkJFZ':function(ll1I11i1,l1Ii1l1){return ll1I11i1===l1Ii1l1;},'IDFKY':Ilii1I11(0x275,'7u*g'),'peANa':Ilii1I11(0x2bb,'^zlC'),'MPERc':Ilii1I11(0x246,'[sVq'),'VUtyr':Ilii1I11(0x29f,'eR$A'),'Uydag':Ilii1I11(0x3f2,'3UQY'),'BaUFd':Ilii1I11(0x3da,'7u*g'),'uxKTT':function(l1liI1il,iiIll1il){return l1liI1il===iiIll1il;},'Qrpsc':Ilii1I11(0x1cc,'6Bz2'),'gCCRj':Ilii1I11(0x308,'xQ%A'),'wTqCC':function(Il1IIiiI,llII1I11,Ill11ll1){return Il1IIiiI(llII1I11,Ill11ll1);},'eLLFU':function(I1iI1iII,ilill1il){return I1iI1iII===ilill1il;},'HmFSJ':function(IIIIlIl1,iliiIiil,l1lI1III){return IIIIlIl1(iliiIiil,l1lI1III);},'ZWaIY':Ilii1I11(0x3c1,'c@XH'),'WXcgO':function(lII1IIiI,Ilii1Iil){return lII1IIiI!==Ilii1Iil;},'PwlOh':Ilii1I11(0x1fd,'k^MK'),'uRpje':Ilii1I11(0x3d6,'s6Ck'),'EXKMM':function(i1IlIil1,Ii1Ilii,li1liIi){return i1IlIil1(Ii1Ilii,li1liIi);},'kAyEn':Ilii1I11(0x3c9,'69A!'),'WECDt':function(iIIiII,iI1Ii1){return iIIiII(iI1Ii1);},'GDLHq':Ilii1I11(0x3be,'nfUT'),'Fspsv':Ilii1I11(0x3b5,'^Qts'),'YYULl':Ilii1I11(0x40f,'eR$A')},iiliiIll=III1lI1l?.[Ilii1I11(0x266,'R8*)')];if(!iiliiIll)throw new Error(III1l1I1[Ilii1I11(0x3a9,'26iV')]);if(!YuNingXi||III1l1I1[Ilii1I11(0x2fb,'c@XH')](YuNingXi[Ilii1I11(0x3d8,'^Qts')](),''))throw new Error(III1l1I1[Ilii1I11(0x3db,'U34Z')]);const l11Il1li={'128k':III1l1I1[Ilii1I11(0x27c,'R8*)')],'320k':III1l1I1[Ilii1I11(0x42d,'Zjru')],'flac':III1l1I1[Ilii1I11(0x431,'cQ&$')],'flac24bit':III1l1I1[Ilii1I11(0x380,'nKKY')],'hires':III1l1I1[Ilii1I11(0x396,'6Bz2')],'atmos':III1l1I1[Ilii1I11(0x2e1,'s6Ck')],'atmos_plus':III1l1I1[Ilii1I11(0x3e2,'xQ%A')],'master':III1l1I1[Ilii1I11(0x3e1,'ZARE')]},IiIIllli=l11Il1li[iliiliI1]||III1l1I1[Ilii1I11(0x2c6,'BwAn')],iI1ll1I=Ilii1I11(0x32a,'U34Z')+III1l1I1[Ilii1I11(0x412,'cQ&$')](encodeURIComponent,iiliiIll)+Ilii1I11(0x311,'nfUT')+III1l1I1[Ilii1I11(0x432,'U34Z')](encodeURIComponent,IiIIllli);let iii1IlII=null;try{if(III1l1I1[Ilii1I11(0x3e6,'T4n)')](III1l1I1[Ilii1I11(0x30b,'c@XH')],III1l1I1[Ilii1I11(0x408,'cQ&$')]))throw new lllI1I1(Ilii1I11(0x2b8,'R8*)')+iIIiii1i[Ilii1I11(0x28b,'c@XH')]+Ilii1I11(0x217,'U8E6')+(iiIIIiiI[Ilii1I11(0x1c7,'UbQ2')]||''));else{const iIiiilI1=await III1l1I1[Ilii1I11(0x301,'fnKL')](IIIl1i1i,iI1ll1I,{'timeout':0x2710,'headers':{'X-API-Key':YuNingXi[Ilii1I11(0x25d,'wV8U')]()}}),Ii1lI11=III1l1I1[Ilii1I11(0x254,'p])#')](typeof iIiiilI1[Ilii1I11(0x379,'Ipqv')],III1l1I1[Ilii1I11(0x270,'c@XH')])?JSON[Ilii1I11(0x459,'aZ3I')](iIiiilI1[Ilii1I11(0x364,'I$TL')]):iIiiilI1[Ilii1I11(0x3f8,'aZ3I')];III1l1I1[Ilii1I11(0x381,'SBbl')](IIliIIil,III1l1I1[Ilii1I11(0x243,'fnKL')],Ii1lI11);if(III1l1I1[Ilii1I11(0x242,'69A!')](Ii1lI11[Ilii1I11(0x222,'aZ3I')],0x0)&&Ii1lI11[Ilii1I11(0x38b,'T4n)')]){if(III1l1I1[Ilii1I11(0x3a0,'U34Z')](III1l1I1[Ilii1I11(0x38e,'69A!')],III1l1I1[Ilii1I11(0x425,'3UQY')])){if(illlIiI){const I1illlii=l1iIlliI[Ilii1I11(0x320,'xQ%A')](il1IIIi1,arguments);return liII=null,I1illlii;}}else throw new Error(Ilii1I11(0x3a6,'p])#')+Ii1lI11[Ilii1I11(0x30a,'nKKY')]+Ilii1I11(0x2c5,'cQ&$')+(Ii1lI11[Ilii1I11(0x2e5,'c@XH')]||''));}let llI1lIii=null;if(Ii1lI11?.[Ilii1I11(0x3d7,'I$TL')]&&III1l1I1[Ilii1I11(0x2b6,'xQ%A')](i11iIiil,Ii1lI11[Ilii1I11(0x3dc,'96!B')]))llI1lIii=Ii1lI11[Ilii1I11(0x22e,'T4n)')];else{if(Ii1lI11?.[Ilii1I11(0x324,'T4n)')]?.[Ilii1I11(0x3f6,'[jJp')]&&III1l1I1[Ilii1I11(0x1d6,'Ipqv')](i11iIiil,Ii1lI11[Ilii1I11(0x324,'T4n)')][Ilii1I11(0x36b,'UbQ2')]))llI1lIii=Ii1lI11[Ilii1I11(0x302,'[sVq')][Ilii1I11(0x37b,'v5Gx')];else Array[Ilii1I11(0x43b,'[jJp')](Ii1lI11?.[Ilii1I11(0x25e,'UbQ2')])&&Ii1lI11[Ilii1I11(0x2ae,'wV8U')][0x0]?.[Ilii1I11(0x22e,'T4n)')]&&III1l1I1[Ilii1I11(0x1bb,'EMUQ')](i11iIiil,Ii1lI11[Ilii1I11(0x20d,'^zlC')][0x0][Ilii1I11(0x1dc,'wV8U')])&&(llI1lIii=Ii1lI11[Ilii1I11(0x36e,'suJi')][0x0][Ilii1I11(0x3dc,'96!B')]);}llI1lIii&&(iii1IlII=llI1lIii[Ilii1I11(0x44d,'cQ&$')]());}}catch(ilili1II){if(III1l1I1[Ilii1I11(0x2e7,'SBbl')](III1l1I1[Ilii1I11(0x201,'nKKY')],III1l1I1[Ilii1I11(0x3fe,'7u*g')])){III1l1I1[Ilii1I11(0x2c3,'6Bz2')](lli11Iii,lllIlill);if(lI11lI11)return III1l1I1[Ilii1I11(0x39c,'3UQY')](lliI1l11,iiliIiII);III1l1I1[Ilii1I11(0x319,'v5Gx')](ilIl11Il,Ili1iilI);}else{III1l1I1[Ilii1I11(0x42c,'[jJp')](IIliIIil,III1l1I1[Ilii1I11(0x3d9,'Ipqv')],ilili1II[Ilii1I11(0x27e,'fQBi')]);throw ilili1II;}}if(iii1IlII&&III1l1I1[Ilii1I11(0x341,'^Qts')](i11iIiil,iii1IlII)){if(III1l1I1[Ilii1I11(0x338,'69A!')](III1l1I1[Ilii1I11(0x2f3,'nKKY')],III1l1I1[Ilii1I11(0x2d8,'s*U5')]))return iii1IlII;else iiIlIl1l=III1l1I1[Ilii1I11(0x1e5,'zsx^')](typeof I1Ii1il1[Ilii1I11(0x1cf,'96!B')],III1l1I1[Ilii1I11(0x270,'c@XH')])?l1I1lIiI[Ilii1I11(0x1d1,'nfUT')](ilI1Iiil[Ilii1I11(0x2c2,'nKKY')]):iii1llll[Ilii1I11(0x3ef,'p6Sf')];}throw new Error(III1l1I1[Ilii1I11(0x443,'R8*)')]);},i111I1I1=async(ilIlII11,li1lI1l)=>{const iIiil1i=Il1ilIll,IIllil={'DxgvZ':iIiil1i(0x322,'*q&)'),'KMorT':function(i1i1ill,liIllIii){return i1i1ill===liIllIii;},'inRPK':iIiil1i(0x286,'eR$A'),'ZTwAj':iIiil1i(0x24f,'R8*)'),'tCKWx':iIiil1i(0x3de,'*q&)'),'hYyHm':iIiil1i(0x2a8,'96!B'),'eiZXc':iIiil1i(0x3cf,'EMUQ'),'PcQmp':iIiil1i(0x44e,'I$TL'),'bcTZx':iIiil1i(0x224,'0*r@'),'lnVkU':iIiil1i(0x309,'0*r@'),'enbnV':function(lI11I11i,II11lil1){return lI11I11i(II11lil1);},'BIaPH':function(llI1Ilii,liii11I1){return llI1Ilii(liii11I1);},'gYxfp':function(l1IilIIl,illl1ilI,iii11ii1){return l1IilIIl(illl1ilI,iii11ii1);},'OBxQg':iIiil1i(0x454,'c@XH'),'aWZct':iIiil1i(0x307,'rZmq'),'mkGUZ':function(l1iIIiIi,iIIII1II){return l1iIIiIi===iIIII1II;},'gTolK':iIiil1i(0x343,'s*U5'),'dNMit':function(l11lIIi,iii11i1I,ii11Ii1I){return l11lIIi(iii11i1I,ii11Ii1I);},'nsvmA':iIiil1i(0x20b,'SBbl'),'EtGjg':function(l1iii1iI,liIlIiil){return l1iii1iI===liIlIiil;},'PoVDJ':function(I1iIiii1,Il1IIl){return I1iIiii1(Il1IIl);},'pRaBC':iIiil1i(0x426,'^Qts'),'Byedk':function(lllIlI1,iiII1ill,lliillI){return lllIlI1(iiII1ill,lliillI);},'nZpZT':iIiil1i(0x2b0,'nKKY')},li1I1I1I=ilIlII11?.[iIiil1i(0x214,'EMUQ')];if(!li1I1I1I)throw new Error(IIllil[iIiil1i(0x276,'Ipqv')]);if(!YuNingXi||IIllil[iIiil1i(0x1ea,'26iV')](YuNingXi[iIiil1i(0x44d,'cQ&$')](),''))throw new Error(IIllil[iIiil1i(0x2de,'Cl7l')]);const ilIil1i={'128k':IIllil[iIiil1i(0x2d5,'suJi')],'192k':IIllil[iIiil1i(0x430,'suJi')],'320k':IIllil[iIiil1i(0x1c5,'3UQY')],'flac':IIllil[iIiil1i(0x26f,'s*U5')],'hires':IIllil[iIiil1i(0x225,'k^MK')],'atmos':IIllil[iIiil1i(0x310,'ZARE')]},IiliII1I=ilIil1i[li1lI1l]||IIllil[iIiil1i(0x2db,'s*U5')],ilii1lil=IIllil[iIiil1i(0x360,'U34Z')],IliliIii=ilii1lil+iIiil1i(0x32b,'^zlC')+IIllil[iIiil1i(0x1f7,'BwAn')](encodeURIComponent,li1I1I1I)+iIiil1i(0x2b5,'OXq9')+IIllil[iIiil1i(0x1bc,'Cl7l')](encodeURIComponent,IiliII1I);try{const i1I1I11i=await IIllil[iIiil1i(0x390,'U34Z')](IIIl1i1i,IliliIii,{'method':IIllil[iIiil1i(0x20c,'*q&)')],'timeout':0x3a98,'headers':{'X-API-Key':YuNingXi[iIiil1i(0x220,'EMUQ')](),'User-Agent':IIllil[iIiil1i(0x32d,'suJi')]}}),Ii11IIl1=IIllil[iIiil1i(0x354,'[jJp')](typeof i1I1I11i[iIiil1i(0x271,'[sVq')],IIllil[iIiil1i(0x261,'rZmq')])?JSON[iIiil1i(0x44f,'7u*g')](i1I1I11i[iIiil1i(0x265,'U8E6')]):i1I1I11i[iIiil1i(0x2fd,'T4n)')];IIllil[iIiil1i(0x31c,'rZmq')](IIliIIil,IIllil[iIiil1i(0x419,'Zjru')],Ii11IIl1);if(IIllil[iIiil1i(0x355,'[sVq')](Ii11IIl1[iIiil1i(0x264,'fnKL')],0x0)&&Ii11IIl1[iIiil1i(0x3fa,'BwAn')])throw new Error(iIiil1i(0x31d,')eH2')+Ii11IIl1[iIiil1i(0x226,'OXq9')]+iIiil1i(0x289,'nKKY')+(Ii11IIl1[iIiil1i(0x392,'aZ3I')]||''));if(!IIllil[iIiil1i(0x260,'OXq9')](i11iIiil,Ii11IIl1?.[iIiil1i(0x2fc,'fnKL')]))throw new Error(IIllil[iIiil1i(0x230,')qtE')]);return Ii11IIl1[iIiil1i(0x206,'EMUQ')][iIiil1i(0x1c6,'nKKY')]();}catch(I1IIl){IIllil[iIiil1i(0x21a,'T4n)')](IIliIIil,IIllil[iIiil1i(0x1c1,'I$TL')],I1IIl[iIiil1i(0x410,'0*r@')]);throw I1IIl;}},ill1lll=async(li1ll111,lIIiilil)=>{const l1i1lii=Il1ilIll,IIillIII={'CkLUf':l1i1lii(0x3c2,')qtE'),'tusNi':function(IillIiii,lIII1Ili,iIlIl1l){return IillIiii(lIII1Ili,iIlIl1l);},'jtOvS':l1i1lii(0x259,'z]*!'),'vFjHs':l1i1lii(0x315,'Ipqv'),'hgmCa':l1i1lii(0x3f4,'Cx(6'),'ynqvm':function(IiI1ili,Il11iI){return IiI1ili(Il11iI);},'Jsblx':function(i1Ii111I,iiIlili){return i1Ii111I(iiIlili);},'fKQdS':l1i1lii(0x434,'nKKY'),'nuWBb':l1i1lii(0x1c2,'96!B'),'KTrzv':l1i1lii(0x1da,'EMUQ'),'PhpId':l1i1lii(0x25c,')eH2'),'huxim':l1i1lii(0x3cc,'6Bz2')},illII11=li1ll111?.[l1i1lii(0x266,'R8*)')];if(!illII11)throw new Error(IIillIII[l1i1lii(0x348,'3UQY')]);const iIIIIii=await IIillIII[l1i1lii(0x2b9,'7u*g')](IIIl1i1i,l1i1lii(0x267,'T4n)'),{'method':IIillIII[l1i1lii(0x34d,'eR$A')],'headers':{'Content-Type':IIillIII[l1i1lii(0x298,'p])#')],'User-Agent':IIillIII[l1i1lii(0x2fe,'EMUQ')],'X-Api-Key':''},'body':{'source':'wy','musicId':illII11,'quality':lIIiilil},'follow_max':0x5,'timeout':0x2710}),{body:I111IIli}=iIIIIii;if(!I111IIli||IIillIII[l1i1lii(0x1ff,'zsx^')](isNaN,IIillIII[l1i1lii(0x1f0,'fnKL')](Number,I111IIli[l1i1lii(0x205,'k^MK')])))throw new Error(IIillIII[l1i1lii(0x3c4,'ZARE')]);switch(I111IIli[l1i1lii(0x373,'ZARE')]){case 0xc8:if(!I111IIli[l1i1lii(0x1dc,'wV8U')]||!IIillIII[l1i1lii(0x235,'U34Z')](i11iIiil,I111IIli[l1i1lii(0x1dc,'wV8U')]))throw new Error(IIillIII[l1i1lii(0x1d0,'z]*!')]);return I111IIli[l1i1lii(0x3eb,'nfUT')][l1i1lii(0x3d1,'fnKL')]();case 0x193:throw new Error(IIillIII[l1i1lii(0x413,'v5Gx')]);case 0x1ad:throw new Error(IIillIII[l1i1lii(0x2ca,'ZARE')]);case 0x1f4:throw new Error(l1i1lii(0x29a,'eR$A')+(I111IIli[l1i1lii(0x422,'Cx(6')]??IIillIII[l1i1lii(0x1f8,'0*r@')]));default:throw new Error(I111IIli[l1i1lii(0x395,'p6Sf')]??IIillIII[l1i1lii(0x1ec,'[jJp')]);}},IlI11I1l=async(i1IIiIli,l1liI)=>{const lilliIIl=Il1ilIll,IilIilI={'sAWHQ':function(lilI1iil,iI1iilI){return lilI1iil===iI1iilI;},'HEEZD':lilliIIl(0x36f,'s6Ck'),'cRpLM':lilliIIl(0x2b7,'SBbl'),'pbnVW':function(IiII1liI,iilII1iI){return IiII1liI<=iilII1iI;},'JvgUh':function(lili11Il,i1IIIlI1){return lili11Il-i1IIIlI1;},'tLuIH':function(i111lll1,I11111l1){return i111lll1*I11111l1;},'xzCsT':lilliIIl(0x42b,'fQBi'),'jeDDc':lilliIIl(0x39f,'nfUT'),'HlUMx':lilliIIl(0x248,'Cl7l'),'tHmat':lilliIIl(0x1f5,'*q&)'),'zrDxd':lilliIIl(0x2f4,'*q&)'),'IUunl':function(il1lIllI,l1llIlIl){return il1lIllI(l1llIlIl);},'ZsBin':function(IIi1I1iI,liillliI){return IIi1I1iI(liillliI);},'bpVQJ':function(ililIll,Iii11II1){return ililIll!==Iii11II1;},'TapSj':lilliIIl(0x1e4,'U34Z'),'IGUfX':lilliIIl(0x281,'6Bz2')},IIIlI11i=i1IIiIli?.[lilliIIl(0x2e2,'69A!')];if(!IIIlI11i)throw new Error(IilIilI[lilliIIl(0x2b2,'R8*)')]);const iIi1IlI1={'128k':IilIilI[lilliIIl(0x2dc,'ZARE')],'320k':IilIilI[lilliIIl(0x3c3,'7u*g')],'flac':IilIilI[lilliIIl(0x1ed,'R8*)')],'flac24bit':IilIilI[lilliIIl(0x2f0,'eR$A')],'hires':IilIilI[lilliIIl(0x2b1,'fQBi')],'atmos':IilIilI[lilliIIl(0x436,'U8E6')],'atmos_plus':IilIilI[lilliIIl(0x3b0,'nKKY')],'master':IilIilI[lilliIIl(0x240,'UbQ2')]},iiiii11I=iIi1IlI1[l1liI];if(!iiiii11I)throw new Error(lilliIIl(0x35a,'U34Z')+l1liI);const I1lIIll=(ll111Ii1=0x4)=>{const il11111l=lilliIIl;if(IilIilI[il11111l(0x398,'UbQ2')](IilIilI[il11111l(0x263,'T4n)')],IilIilI[il11111l(0x1d8,'s*U5')]))throw new lI1Ii1ll(il11111l(0x3bd,'*q&)')+IIi111l[il11111l(0x38b,'T4n)')]+il11111l(0x352,'eR$A')+(IIl1IlI1[il11111l(0x389,'Zjru')]||''));else{if(IilIilI[il11111l(0x3aa,'s*U5')](ll111Ii1,0x0))return 0x0;const li1llI=Math[il11111l(0x382,'R8*)')](IilIilI[il11111l(0x35e,'k^MK')](Math[il11111l(0x3dd,'R8*)')](0x100,ll111Ii1),0x1),Number[il11111l(0x3c5,'I$TL')]);return Math[il11111l(0x215,')qtE')](IilIilI[il11111l(0x332,'p6Sf')](Math[il11111l(0x20a,')qtE')](),li1llI));}},liillI11=IilIilI[lilliIIl(0x29d,'*q&)')](I1lIIll,0x4),i1IliI1=IilIilI[lilliIIl(0x339,'Cx(6')](I1lIIll,0x4),ll1iI1ll=lilliIIl(0x213,'aZ3I')+IIIlI11i+lilliIIl(0x24e,'EMUQ')+iiiii11I+lilliIIl(0x21f,'ZARE')+liillI11+lilliIIl(0x23f,'UbQ2')+i1IliI1,ilIlll1=await IilIilI[lilliIIl(0x3bf,'rZmq')](IIIl1i1i,ll1iI1ll);if(IilIilI[lilliIIl(0x287,'26iV')](ilIlll1?.[lilliIIl(0x265,'U8E6')]?.[lilliIIl(0x34a,'zsx^')],0xc8))throw new Error(ilIlll1?.[lilliIIl(0x26d,'nfUT')]?.[lilliIIl(0x3e4,'T4n)')]||IilIilI[lilliIIl(0x1e0,'s*U5')]);const I1iIIIl=ilIlll1?.[lilliIIl(0x41b,'p])#')]?.[lilliIIl(0x3c0,'[jJp')]?.[lilliIIl(0x22e,'T4n)')];if(!I1iIIIl)throw new Error(IilIilI[lilliIIl(0x229,'8HlT')]);const lilIiiiI=I1iIIIl[lilliIIl(0x2f7,'SBbl')]('?')?I1iIIIl[lilliIIl(0x20f,'[jJp')]('?')[0x0]:I1iIIIl;return lilIiiiI;};function iIlll11(i1iIllIi){const liiill1=Il1ilIll,lIii11Il={'XKAKw':liiill1(0x358,'zsx^'),'DZlMg':liiill1(0x2f1,'U8E6'),'rqqMP':function(l1iiII1I,i1iii1li){return l1iiII1I!==i1iii1li;},'tBOjX':liiill1(0x3ab,'^zlC'),'OdVTr':function(l111lI1I,II1li1Il){return l111lI1I(II1li1Il);},'yVLWo':function(lIllIi1i,l11I1iil){return lIllIi1i(l11I1iil);},'reEuD':function(I1ililI,lI1lIll1,ilIIiili){return I1ililI(lI1lIll1,ilIIiili);},'GcqnU':liiill1(0x2c7,'s*U5')};try{if(globalThis['lx']?.[liiill1(0x33c,'cQ&$')]?.[liiill1(0x283,'p6Sf')]?.[liiill1(0x282,'26iV')]){const lI11ii1l=globalThis['lx'][liiill1(0x3b4,'ZARE')][liiill1(0x367,'OXq9')][liiill1(0x1ef,'eR$A')](i1iIllIi,lIii11Il[liiill1(0x1e2,'^zlC')]);return globalThis['lx'][liiill1(0x37a,'aZ3I')][liiill1(0x3b3,'zsx^')][liiill1(0x330,'96!B')](lI11ii1l,lIii11Il[liiill1(0x397,'EMUQ')]);}if(lIii11Il[liiill1(0x429,'fnKL')](typeof Buffer,lIii11Il[liiill1(0x357,'Cx(6')]))return Buffer[liiill1(0x1c8,'BwAn')](i1iIllIi,lIii11Il[liiill1(0x1be,'Ipqv')])[liiill1(0x41d,'xQ%A')](lIii11Il[liiill1(0x22a,'UbQ2')]);return lIii11Il[liiill1(0x340,'nKKY')](btoa,lIii11Il[liiill1(0x3d0,'R8*)')](unescape,lIii11Il[liiill1(0x31a,'96!B')](encodeURIComponent,i1iIllIi)));}catch(liIi11l){return lIii11Il[liiill1(0x318,'BwAn')](IIliIIil,lIii11Il[liiill1(0x237,'EMUQ')],liIi11l),i1iIllIi;}}function I1lIiIii(){const lI1III11=Il1ilIll,Il1Ii1i1={'qTNld':function(II1I1Iil,i1IlIi1I){return II1I1Iil+i1IlIi1I;},'tUOJT':lI1III11(0x22f,'8HlT')};return Il1Ii1i1[lI1III11(0x448,'Cx(6')](Il1Ii1i1[lI1III11(0x2a7,'Zjru')](Il1Ii1i1[lI1III11(0x384,'[sVq')],Math[lI1III11(0x1f2,'fnKL')]()[lI1III11(0x39a,'cQ&$')](0x24)[lI1III11(0x1fc,'eR$A')](0x2,0x8)),Date[lI1III11(0x3f9,'c@XH')]()[lI1III11(0x1db,'p])#')](0x24)[lI1III11(0x239,'s6Ck')](-0x4));}function l1i1l1l1(){const l111i11l=Il1ilIll,llIi1il1={'SJirr':function(iil1Ii1I){return iil1Ii1I();},'mCFRo':l111i11l(0x299,'U34Z'),'JjKsl':function(I11llilI,ill11){return I11llilI/ ill11;},'MknpY':function(iIIi1i1I,iliI1Ii1){return iIIi1i1I(iliI1Ii1);}},i1ll1Iil=llIi1il1[l111i11l(0x1f1,'[jJp')](I1lIiIii),ilIilIIi={'device_id':i1ll1Iil,'ip':llIi1il1[l111i11l(0x333,'fnKL')],'timestamp':Math[l111i11l(0x3a8,'SBbl')](llIi1il1[l111i11l(0x234,'[sVq')](Date[l111i11l(0x1df,'96!B')](),0x3e8)),'random':Math[l111i11l(0x2c0,'7u*g')]()[l111i11l(0x393,'BwAn')](0x24)[l111i11l(0x231,'ZARE')](0x2,0xc)};return llIi1il1[l111i11l(0x279,'s6Ck')](iIlll11,JSON[l111i11l(0x3ec,'Cl7l')](ilIilIIi));}const I1lii1l1=async(l1illl1i,i11iI1lI)=>{const iIIIiill=Il1ilIll,IlI111i={'xhrWL':function(IliI1,II1i1lii){return IliI1!==II1i1lii;},'ZscBT':iIIIiill(0x43a,'k^MK'),'GwEFV':iIIIiill(0x2dd,'xQ%A'),'sqIPK':function(Ili1iiI,l1l1iiI1,lIl111Ii,Il11l1l1){return Ili1iiI(l1l1iiI1,lIl111Ii,Il11l1l1);},'OxKTB':function(li1iI1I,l1lIIlIi,l11i1llI){return li1iI1I(l1lIIlIi,l11i1llI);},'MIbLX':iIIIiill(0x24a,'eR$A'),'QqukV':iIIIiill(0x1c0,'SBbl'),'PYBea':iIIIiill(0x3d2,'Zjru'),'BIiOX':function(i1ii1lli){return i1ii1lli();},'weLxx':function(Ilil1lli,l1II1iii){return Ilil1lli+l1II1iii;},'itEla':function(Il111i,ii1IliI1){return Il111i+ii1IliI1;},'dCnhv':function(IiIi1ll1,l1iii1i1){return IiIi1ll1+l1iii1i1;},'lBqsK':iIIIiill(0x1ca,'U8E6'),'sfTXm':iIIIiill(0x2eb,'v5Gx'),'rRUGM':iIIIiill(0x3b7,'[sVq'),'qzmUr':iIIIiill(0x2bf,'[sVq'),'mhQkI':function(iIIl1iii,i1lI1i1I){return iIIl1iii+i1lI1i1I;},'KJuLm':iIIIiill(0x3a5,'p6Sf'),'UyhNZ':iIIIiill(0x2c8,'Ipqv'),'FVozR':iIIIiill(0x36a,'96!B'),'JXilH':function(l1IiIll,IIili1i1){return l1IiIll===IIili1i1;},'WOZKs':function(lli1li1,lI1li1l){return lli1li1(lI1li1l);},'aKSeo':iIIIiill(0x3bb,'8HlT'),'DNIIY':iIIIiill(0x394,'ZARE'),'PVYQN':function(ili1iiil,i1IiIII,lii11ii){return ili1iiil(i1IiIII,lii11ii);},'PRVbm':iIIIiill(0x28a,'T4n)'),'Udopx':iIIIiill(0x1d9,')eH2'),'QypKj':iIIIiill(0x1c9,')qtE'),'QLFDg':function(I1i11Ii1,i1i11iii,l1lIliII){return I1i11Ii1(i1i11iii,l1lIliII);},'fvPeL':iIIIiill(0x1e7,'c@XH'),'mVpID':function(Ii11II1,lIIli1Il,Ill1l1ii){return Ii11II1(lIIli1Il,Ill1l1ii);},'RlZri':iIIIiill(0x3ae,'k^MK'),'RgxVf':iIIIiill(0x253,'0*r@')};try{const Iilli11i=l1illl1i?.[iIIIiill(0x258,'EMUQ')]?.[iIIIiill(0x39e,'s6Ck')]?.()||'';if(!Iilli11i){if(IlI111i[iIIIiill(0x274,'p])#')](IlI111i[iIIIiill(0x337,'I$TL')],IlI111i[iIIIiill(0x3ce,'s6Ck')])){if(IlI111i[iIIIiill(0x2e4,'OXq9')](Iii11IiI,IlI111i[iIIIiill(0x26b,'p])#')]))return lllIliIl[iIIIiill(0x38d,'suJi')](IlI111i[iIIIiill(0x3e7,'p])#')]);return IlI111i[iIIIiill(0x420,'v5Gx')](i1i1iliI,i11iilI,l1Ii1l1I[iIIIiill(0x361,'fQBi')],lli1l11i[iIIIiill(0x450,'*q&)')]);}else throw new Error(IlI111i[iIIIiill(0x38c,'v5Gx')]);}const IiII1lIl=l1illl1i[iIIIiill(0x362,')qtE')]||l1illl1i['id']||'',li1i1llI=l1illl1i[iIIIiill(0x345,'Cx(6')]||'',iIiiI1li=l1illl1i[iIIIiill(0x40c,')qtE')]||{},Ii1ilII=IlI111i[iIIIiill(0x29e,'69A!')](l1i1l1l1);let liiI1IIl=IlI111i[iIIIiill(0x2bd,'suJi')](IlI111i[iIIIiill(0x38a,'8HlT')](IlI111i[iIIIiill(0x2f9,'zsx^')](IlI111i[iIIIiill(0x349,'xQ%A')](IlI111i[iIIIiill(0x40e,'xQ%A')](IlI111i[iIIIiill(0x23c,'nfUT')](IlI111i[iIIIiill(0x43f,'[jJp')](IlI111i[iIIIiill(0x1dd,'c@XH')],i11iI1lI),IlI111i[iIIIiill(0x415,'R8*)')]),Iilli11i),IlI111i[iIIIiill(0x44c,'96!B')]),IiII1lIl),IlI111i[iIIIiill(0x26e,'fnKL')]),li1i1llI);iIiiI1li[i11iI1lI]?.[iIIIiill(0x29c,'8HlT')]&&(liiI1IIl=IlI111i[iIIIiill(0x291,'T4n)')](IlI111i[iIIIiill(0x30d,'Zjru')](liiI1IIl,IlI111i[iIIIiill(0x28e,'SBbl')]),iIiiI1li[i11iI1lI][iIIIiill(0x378,'nfUT')]));const I1liIili=await IlI111i[iIIIiill(0x1f6,'s*U5')](IIIl1i1i,liiI1IIl,{'timeout':0x1f40,'headers':{'X-Token':Ii1ilII,'X-Client':IlI111i[iIIIiill(0x439,'p])#')],'User-Agent':IlI111i[iIIIiill(0x3d3,'3UQY')]}});if(IlI111i[iIIIiill(0x445,'U34Z')](I1liIili?.[iIIIiill(0x29b,'xQ%A')]?.[iIIIiill(0x368,'cQ&$')],0xc8)&&I1liIili[iIIIiill(0x2e0,'7u*g')][iIIIiill(0x249,'^zlC')]&&IlI111i[iIIIiill(0x1e8,'[sVq')](i11iIiil,I1liIili[iIIIiill(0x347,'fQBi')][iIIIiill(0x3ea,'nKKY')])){const iiiiIi1l=I1liIili[iIIIiill(0x385,'8HlT')][iIIIiill(0x36b,'UbQ2')][iIIIiill(0x2d7,'Cl7l')]();return iiiiIi1l;}else{if(IlI111i[iIIIiill(0x262,'3UQY')](IlI111i[iIIIiill(0x3d4,'nfUT')],IlI111i[iIIIiill(0x3f5,'z]*!')])){IlI111i[iIIIiill(0x406,'aZ3I')](IIliIIil,IlI111i[iIIIiill(0x35b,')qtE')],I1liIili?.[iIIIiill(0x2ac,'z]*!')]);throw new Error(iIIIiill(0x2e9,'96!B')+(I1liIili?.[iIIIiill(0x1cf,'96!B')]?.[iIIIiill(0x41e,'[jJp')]??IlI111i[iIIIiill(0x37e,'96!B')]));}else{IlI111i[iIIIiill(0x28f,'7u*g')](llI11II1,IlI111i[iIIIiill(0x2f2,'Ipqv')],iIiI11ii[iIIIiill(0x295,'nKKY')]);throw II1I1Ii;}}}catch(lll1lllI){if(IlI111i[iIIIiill(0x423,'Cl7l')](IlI111i[iIIIiill(0x1d7,'3UQY')],IlI111i[iIIIiill(0x1d7,'3UQY')]))lIilII11=!![];else{IlI111i[iIIIiill(0x2ee,'fQBi')](IIliIIil,IlI111i[iIIIiill(0x2ed,'OXq9')],lll1lllI[iIIIiill(0x40b,'3UQY')]),IlI111i[iIIIiill(0x26a,'fQBi')](IIliIIil,IlI111i[iIIIiill(0x277,'nfUT')],lll1lllI);throw new Error(IlI111i[iIIIiill(0x2fa,'EMUQ')](IlI111i[iIIIiill(0x280,'U8E6')],lll1lllI[iIIIiill(0x1d2,'[sVq')]));}}},lII1ill1=Il1ilIll(0x31b,'^Qts');function ll1IIiI1(iiiillIl=0x6){const iiIiIIII=Il1ilIll,IiiIl1Ii={'XmSSK':function(lIIIiIl,Ii11l11i){return lIIIiIl<Ii11l11i;},'nexbv':function(IlIiIIlI,iiI1iI1I){return IlIiIIlI===iiI1iI1I;},'UwWXF':iiIiIIII(0x208,'z]*!'),'pyrzn':iiIiIIII(0x387,'ZARE'),'mQIBX':function(Ii1iI1li,iii1lIll){return Ii1iI1li*iii1lIll;}};let Ii11i1l1='';for(let I1I1li1I=0x0;IiiIl1Ii[iiIiIIII(0x2a5,'suJi')](I1I1li1I,iiiillIl);I1I1li1I++){IiiIl1Ii[iiIiIIII(0x442,'^Qts')](IiiIl1Ii[iiIiIIII(0x31e,'xQ%A')],IiiIl1Ii[iiIiIIII(0x2a6,'^zlC')])?l1lIIIl1=I1iii11i[iiIiIIII(0x3f7,'c@XH')]():Ii11i1l1+=lII1ill1[Math[iiIiIIII(0x407,'U8E6')](IiiIl1Ii[iiIiIIII(0x2d6,'[sVq')](Math[iiIiIIII(0x219,'Cx(6')](),lII1ill1[iiIiIIII(0x2cd,'Cx(6')]))];}return Ii11i1l1;}const l1iIl111=async(lI1IlI1I,IiIiIIlI)=>{const i1Ii1IIl=Il1ilIll,i1lII1li={'mDudU':i1Ii1IIl(0x3e0,'26iV'),'dMTaN':i1Ii1IIl(0x3b1,'p6Sf'),'tOCIU':i1Ii1IIl(0x256,'R8*)'),'iLdMU':i1Ii1IIl(0x297,'^zlC'),'HxiOP':i1Ii1IIl(0x293,'p6Sf'),'hyNXh':i1Ii1IIl(0x21d,'cQ&$'),'nLEDz':i1Ii1IIl(0x365,'aZ3I'),'YJYOW':i1Ii1IIl(0x41a,'Cx(6'),'xYfKY':i1Ii1IIl(0x3a2,'3UQY'),'QdrxP':i1Ii1IIl(0x32c,'zsx^'),'ULxiT':i1Ii1IIl(0x359,'6Bz2'),'qfmAS':i1Ii1IIl(0x27a,'zsx^'),'jjzxB':function(iilIlIll,illil1i){return iilIlIll(illil1i);},'QmkTe':function(I1lll1,liI1l1li,lilli1il){return I1lll1(liI1l1li,lilli1il);},'NPmZi':i1Ii1IIl(0x2ad,'U34Z'),'wRcUB':function(l11l1lII,IllIi1iI){return l11l1lII+IllIi1iI;},'yrzRQ':i1Ii1IIl(0x269,'aZ3I'),'ZsKEl':i1Ii1IIl(0x3b9,'SBbl'),'ZMTTU':function(Ii1iI1I1,ll11iIlI){return Ii1iI1I1===ll11iIlI;},'cPyZC':i1Ii1IIl(0x403,'z]*!'),'Ignrl':i1Ii1IIl(0x245,'ZARE'),'OIvxW':function(IlI1lliI,l1liIlll){return IlI1lliI===l1liIlll;},'TRMxQ':i1Ii1IIl(0x2ba,'Cl7l'),'cInIt':function(liiI1lii,Iillilii){return liiI1lii(Iillilii);},'jBFHa':i1Ii1IIl(0x458,'Zjru'),'nELCN':function(IiIliil1,ilIIl111){return IiIliil1!==ilIIl111;},'yaXnh':i1Ii1IIl(0x42f,'suJi'),'iDryv':i1Ii1IIl(0x1f4,'*q&)'),'BqYip':i1Ii1IIl(0x42e,'s*U5'),'vHXgK':i1Ii1IIl(0x2cf,'fQBi'),'zcyAC':function(IlII,II1l1Ill){return IlII(II1l1Ill);},'kgOgH':function(Iiii1i11,IIiIlIli){return Iiii1i11||IIiIlIli;},'KzyWc':function(Il1IIiI1,iIlIl11){return Il1IIiI1(iIlIl11);}},i1I11ilI=lI1IlI1I[i1Ii1IIl(0x2e8,'Cx(6')];if(!i1I11ilI)throw new Error(i1lII1li[i1Ii1IIl(0x43e,'k^MK')]);const IIIl1111={'128k':{'replacePath':i1lII1li[i1Ii1IIl(0x2df,'v5Gx')],'ext':i1lII1li[i1Ii1IIl(0x369,'^zlC')]},'320k':{'replacePath':i1lII1li[i1Ii1IIl(0x3e3,'R8*)')],'ext':i1lII1li[i1Ii1IIl(0x314,'^Qts')]},'flac':{'replacePath':i1lII1li[i1Ii1IIl(0x388,'z]*!')],'ext':i1lII1li[i1Ii1IIl(0x375,'v5Gx')]},'flac24bit':{'replacePath':i1lII1li[i1Ii1IIl(0x363,'BwAn')],'ext':i1lII1li[i1Ii1IIl(0x30e,'^zlC')]},'hires':{'replacePath':i1lII1li[i1Ii1IIl(0x312,'eR$A')],'ext':i1lII1li[i1Ii1IIl(0x2ec,'ZARE')]}},IiiiII11=i1Ii1IIl(0x370,'OXq9')+(lI1IlI1I[i1Ii1IIl(0x405,'eR$A')]||'')+i1Ii1IIl(0x3ac,'*q&)')+i1I11ilI+i1Ii1IIl(0x216,'c@XH'),llilIIl1={'User-Agent':i1lII1li[i1Ii1IIl(0x207,'s*U5')],'Connection':i1lII1li[i1Ii1IIl(0x233,'nKKY')],'Referer':i1lII1li[i1Ii1IIl(0x3e8,'Cl7l')],'channel':i1lII1li[i1Ii1IIl(0x35c,'v5Gx')],'By':i1lII1li[i1Ii1IIl(0x3ff,'cQ&$')],'Cookie':i1Ii1IIl(0x39d,'96!B')+i1lII1li[i1Ii1IIl(0x2cc,'T4n)')](ll1IIiI1,0x16)};let IIlllii1;try{IIlllii1=await i1lII1li[i1Ii1IIl(0x421,'BwAn')](IIIl1i1i,IiiiII11,{'method':i1lII1li[i1Ii1IIl(0x43d,'xQ%A')],'headers':llilIIl1,'timeout':0x1f40});}catch(l11llIi){throw new Error(i1lII1li[i1Ii1IIl(0x366,'v5Gx')](i1lII1li[i1Ii1IIl(0x241,'fnKL')],l11llIi[i1Ii1IIl(0x2c9,'BwAn')]));}i1lII1li[i1Ii1IIl(0x23e,'SBbl')](IIliIIil,i1lII1li[i1Ii1IIl(0x1fa,'U34Z')],IIlllii1[i1Ii1IIl(0x372,'s*U5')]);let IlillIIl;try{if(i1lII1li[i1Ii1IIl(0x400,'BwAn')](i1lII1li[i1Ii1IIl(0x25a,'R8*)')],i1lII1li[i1Ii1IIl(0x20e,'p])#')]))return lIi1I111;else IlillIIl=i1lII1li[i1Ii1IIl(0x36c,'aZ3I')](typeof IIlllii1[i1Ii1IIl(0x1fe,'69A!')],i1lII1li[i1Ii1IIl(0x3f1,'7u*g')])?JSON[i1Ii1IIl(0x3ee,'[jJp')](IIlllii1[i1Ii1IIl(0x28c,'s6Ck')]):IIlllii1[i1Ii1IIl(0x2fd,'T4n)')];}catch(i1li1l){throw new Error(i1Ii1IIl(0x2bc,'fnKL')+i1li1l[i1Ii1IIl(0x3fb,'U34Z')]+i1Ii1IIl(0x1d3,'BwAn')+i1lII1li[i1Ii1IIl(0x296,'c@XH')](String,IIlllii1[i1Ii1IIl(0x251,'zsx^')])[i1Ii1IIl(0x2f5,'v5Gx')](0x0,0xc8));}if(!IlillIIl)throw new Error(i1lII1li[i1Ii1IIl(0x418,'I$TL')]);if(i1lII1li[i1Ii1IIl(0x451,'7u*g')](IlillIIl[i1Ii1IIl(0x2b4,'c@XH')],i1lII1li[i1Ii1IIl(0x350,'*q&)')]))throw new Error(i1Ii1IIl(0x437,'v5Gx')+IlillIIl[i1Ii1IIl(0x449,'p])#')]+i1Ii1IIl(0x402,'I$TL')+(IlillIIl[i1Ii1IIl(0x3c6,')qtE')]||IlillIIl[i1Ii1IIl(0x404,'7u*g')]));if(!IlillIIl?.[i1Ii1IIl(0x2d1,'Cx(6')])throw new Error(i1lII1li[i1Ii1IIl(0x210,'U34Z')]);const lI1ll11I=IlillIIl[i1Ii1IIl(0x3c0,'[jJp')]?.[i1Ii1IIl(0x249,'^zlC')];if(!lI1ll11I)throw new Error(i1lII1li[i1Ii1IIl(0x1ce,'eR$A')]);const IIIIIiII=IIIl1111[IiIiIIlI]||IIIl1111[i1lII1li[i1Ii1IIl(0x272,'0*r@')]],lIIIiII=IIIl1111[i1lII1li[i1Ii1IIl(0x1de,'p6Sf')]];let Ili1I1Il=i1lII1li[i1Ii1IIl(0x44b,'p6Sf')](decodeURIComponent,i1lII1li[i1Ii1IIl(0x211,'EMUQ')](lI1ll11I,''));Ili1I1Il=Ili1I1Il[i1Ii1IIl(0x401,'eR$A')]('?')[0x0],Ili1I1Il=Ili1I1Il[i1Ii1IIl(0x203,')qtE')](lIIIiII[i1Ii1IIl(0x2be,'Ipqv')],IIIIIiII[i1Ii1IIl(0x391,'3UQY')]),Ili1I1Il=Ili1I1Il[i1Ii1IIl(0x30c,'nKKY')](/(\.mp3|\.flac)$/i,IIIIIiII[i1Ii1IIl(0x1d4,'U8E6')]);const I1IIllii=i1lII1li[i1Ii1IIl(0x31f,'wV8U')](encodeURI,Ili1I1Il);return I1IIllii;},iII1i1li=async(liIl11ll,I11iiIIl,i11I1lIi)=>{const Ii1Il1=Il1ilIll,lIi1li={'tFKiO':function(ililiiil,Iii111i1,iilIi1li){return ililiiil(Iii111i1,iilIi1li);},'fPnrU':Ii1Il1(0x204,'UbQ2'),'XKBNw':function(liiIiIl1,ilIIIlII){return liiIiIl1(ilIIIlII);},'aaaNd':Ii1Il1(0x3a1,'suJi'),'onnfo':function(IilIil1i,liiiIiI,illIll1l){return IilIil1i(liiiIiI,illIll1l);},'YBown':function(iI1i11lI,IIli1ill,IiIIIli1){return iI1i11lI(IIli1ill,IiIIIli1);}};lIi1li[Ii1Il1(0x2e6,'6Bz2')](IIIl1i1i,lIi1li[Ii1Il1(0x3e9,'T4n)')],{'timeout':0xbb8})[Ii1Il1(0x2a9,'6Bz2')](()=>{});const IilI1i1I=liIl11ll+'_'+(I11iiIIl?.[Ii1Il1(0x2a0,'c@XH')]||I11iiIIl?.[Ii1Il1(0x212,'Cl7l')]||I11iiIIl?.[Ii1Il1(0x2f6,'v5Gx')])+'_'+i11I1lIi,Ili11iii=lIi1li[Ii1Il1(0x34b,'7u*g')](I11llIil,IilI1i1I);if(Ili11iii)return lIi1li[Ii1Il1(0x238,'zsx^')](IIliIIil,lIi1li[Ii1Il1(0x438,'U8E6')],IilI1i1I),Ili11iii;let ii11Iii1=null;switch(liIl11ll){case'tx':ii11Iii1=await lIi1li[Ii1Il1(0x353,'^zlC')](liIIIiIl,I11iiIIl,i11I1lIi);break;case'qs':ii11Iii1=await lIi1li[Ii1Il1(0x257,'ZARE')](i111I1I1,I11iiIIl,i11I1lIi);break;case'wy':ii11Iii1=await lIi1li[Ii1Il1(0x424,'96!B')](ill1lll,I11iiIIl,i11I1lIi);break;case'kw':ii11Iii1=await lIi1li[Ii1Il1(0x1f3,'8HlT')](IlI11I1l,I11iiIIl,i11I1lIi);break;case'kg':ii11Iii1=await lIi1li[Ii1Il1(0x427,'69A!')](I1lii1l1,I11iiIIl,i11I1lIi);break;case'mg':ii11Iii1=await lIi1li[Ii1Il1(0x3cd,'p6Sf')](l1iIl111,I11iiIIl,i11I1lIi);break;default:throw new Error(Ii1Il1(0x25f,')qtE')+liIl11ll);}if(ii11Iii1)lIi1li[Ii1Il1(0x1f3,'8HlT')](iii111ii,IilI1i1I,ii11Iii1);return ii11Iii1;};IIi1I1i(iIIllIII[Il1ilIll(0x2a1,'aZ3I')],({action:iiIi1l1,source:Il1Illii,info:iiIi1li})=>{const lIlIliI1=Il1ilIll,lil1IlII={'oiCeU':function(llIli1I,ili1ll){return llIli1I!==ili1ll;},'jiQTt':lIlIliI1(0x447,'26iV'),'DSPvB':lIlIliI1(0x327,'ZARE'),'qunWH':function(lii11III,llIlI11I,l11IilIi,IIiiIIiI){return lii11III(llIlI11I,l11IilIi,IIiiIIiI);}};if(lil1IlII[lIlIliI1(0x2d4,'0*r@')](iiIi1l1,lil1IlII[lIlIliI1(0x3c8,'z]*!')]))return Promise[lIlIliI1(0x3bc,'nfUT')](lil1IlII[lIlIliI1(0x428,'ZARE')]);return lil1IlII[lIlIliI1(0x329,'[sVq')](iII1i1li,Il1Illii,iiIi1li[lIlIliI1(0x1e1,'I$TL')],iiIi1li[lIlIliI1(0x317,'EMUQ')]);});let iI1i1i11=![];if(!i11iIIll&&YuNingXi){const I1iiilI1=YuNingXi[Il1ilIll(0x3ed,'U8E6')]();if(I1iiilI1[Il1ilIll(0x38f,'p6Sf')](Il1ilIll(0x383,'U34Z'))){const illilll=I1iiilI1[Il1ilIll(0x34f,'I$TL')](0x3);illilll[Il1ilIll(0x2ef,'96!B')]===0x20&&(iI1i1i11=!![]);}}const lII11l1I={'wy':{'name':Il1ilIll(0x42a,'^zlC'),'type':Il1ilIll(0x202,'OXq9'),'actions':[Il1ilIll(0x414,')qtE')],'qualitys':i1il1ili['wy']},'kw':{'name':Il1ilIll(0x252,'EMUQ'),'type':Il1ilIll(0x3ad,'Ipqv'),'actions':[Il1ilIll(0x292,'p6Sf')],'qualitys':i1il1ili['kw']},'kg':{'name':Il1ilIll(0x3e5,'Cx(6'),'type':Il1ilIll(0x33d,'3UQY'),'actions':[Il1ilIll(0x35d,'3UQY')],'qualitys':i1il1ili['kg']},'mg':{'name':Il1ilIll(0x278,'8HlT'),'type':Il1ilIll(0x416,'UbQ2'),'actions':[Il1ilIll(0x335,'0*r@')],'qualitys':i1il1ili['mg']}},ii1I11I={...lII11l1I};iI1i1i11?(ii1I11I['tx']={'name':Il1ilIll(0x232,'Cx(6'),'type':Il1ilIll(0x323,'26iV'),'actions':[Il1ilIll(0x44a,'fQBi')],'qualitys':i1il1ili['tx']},ii1I11I['qs']={'name':Il1ilIll(0x356,'T4n)'),'type':Il1ilIll(0x336,'p6Sf'),'actions':[Il1ilIll(0x2cb,'96!B')],'qualitys':i1il1ili['qs']},IIliIIil(Il1ilIll(0x3ca,'SBbl'))):IIliIIil(Il1ilIll(0x303,'Cx(6'));const iIi11={'openDevTools':![],'sources':ii1I11I};IIi1iili&&Object[Il1ilIll(0x3b8,'nKKY')](iIi11,{'status':!![],'maxLimit':0x5,'timeout':0x2710});iI11lIlI(iIIllIII[Il1ilIll(0x236,'cQ&$')],iIi11),IIliIIil(Il1ilIll(0x2da,'8HlT'),I11Iii);
+/* ===== END aya ===== */
+    },
+  },
+  {
+    id: "wending",
+    name: "稳定版",
+    fn: function (globalThis, document) {
+/* ===== BEGIN wending (稳定版) ===== */
+/**
+ * @name 稳定版音源 v1.0.3
+ * @description 多平台稳定获取播放链接，无调试日志
+ * @version 1.0.3
+ * @author LX
+ * @homepage https://lxmusic.toside.cn/mobile/custom-source
+ *
+ * ── QQ (tx) 源优先级 & 音质约定（明确标注）────────────────────
+ * · QQ 官方接口常年不稳定；CyAPI（cyapi.top，本池最早自带、且唯一
+ *   使用用户自己的 apikey）常年稳定 → 设为 QQ 的【优先使用源】。
+ *   本源的 QQ 走 CyAPI 单源（不与其它 QQ 后端混用），即 CyAPI 优先。
+ * · 【允许伪造音质】：CyAPI 不接收具体音质参数，返回它当前能给到的
+ *   顶格音质；请求任何音质（128k/320k/flac/flac24bit）都以 CyAPI 实际
+ *   返回值顶上去，不因"请求的音质拿不到"而判失败。
+ */
+const { EVENT_NAMES, request, on, send } = globalThis.lx;
+
+const QUALITY_MAP = {
+    wy: { '128k': 'standard', '320k': 'exhigh', 'flac': 'lossless', 'flac24bit': 'lossless' },
+    tx: { '128k': '128k', '320k': '320k', 'flac': 'flac', 'flac24bit': 'flac' },
+    kw: { '128k': '128k', '320k': '320k', 'flac': 'lossless', 'flac24bit': 'lossless' }
+};
+
+const STABLE_API = {
+    wy: (id, level) => `https://api.injahow.cn/meting/api/?server=wy&type=url&id=${id}&level=${level}`,
+    // QQ【优先源】：CyAPI（本池最早自带、唯一用用户自己的 apikey、常年稳定）。
+    // 注意：不接收 level/音质参数 —— 请求啥音质都按 CyAPI 返回的顶格音质顶上（允许伪造音质）。
+    tx: (id, level) => `https://cyapi.top/API/qq_music.php?apikey=1ffdf5733f5d538760e63d7e46ba17438d9f7b9dfc18c51be1109386fd74c3a1&type=json&mid=${id}`,
+    kw: (id, level) => `https://kw-api.cenguigui.cn?id=${id}&type=song&format=json&level=${level}`
+};
+
+const httpRequest = (url, options = { method: 'GET' }) => new Promise((resolve, reject) => {
+    request(url, options, (err, _, body) => {
+        if (err) return reject(err);
+        resolve(body);
+    });
+});
+
+const getMusicUrl = async (source, musicInfo, quality) => {
+    const songId = (
+        musicInfo.id ||
+        musicInfo.hash ||
+        musicInfo.songmid ||
+        musicInfo.songId ||
+        musicInfo.musicId ||
+        ''
+    ).toString().trim();
+
+    if (!songId) throw new Error('歌曲ID无效，请检查歌单导入来源');
+
+    const level = QUALITY_MAP[source][quality] || '128k';
+    const apiUrl = STABLE_API[source](songId, level);
+
+    const res = await httpRequest(apiUrl, {
+        headers: {
+            'Accept': 'application/json',
+            'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15'
+        }
+    });
+
+    let realUrl = '';
+    if (typeof res === 'string') {
+        realUrl = res;
+    } else if (res?.url) {
+        realUrl = res.url;
+    } else if (res?.data?.url) {
+        realUrl = res.data.url;
+    }
+
+    if (!realUrl || realUrl.includes('404') || realUrl.includes('error') || realUrl.includes('null')) {
+        throw new Error('获取链接失败，可能是该歌曲无版权或接口维护');
+    }
+    return realUrl;
+};
+
+const apis = {
+    wy: { musicUrl: (info, q) => getMusicUrl('wy', info, q) },
+    tx: { musicUrl: (info, q) => getMusicUrl('tx', info, q) },
+    kw: { musicUrl: (info, q) => getMusicUrl('kw', info, q) }
+};
+
+on(EVENT_NAMES.request, (params) => {
+    const { source, action, info } = params;
+    switch (action) {
+        case 'musicUrl':
+            return apis[source].musicUrl(info.musicInfo, info.type)
+                .catch(err => Promise.reject(err.message || '获取播放链接失败'));
+        default:
+            return Promise.reject('不支持的操作，仅支持musicUrl');
+    }
+});
+
+send(EVENT_NAMES.inited, {
+    sources: {
+        wy: { name: '网易云稳定版', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac', 'flac24bit'] },
+        tx: { name: 'QQ音乐稳定版', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac', 'flac24bit'] },
+        kw: { name: '酷狗稳定版', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac', 'flac24bit'] }
+    }
+});
+
+/* ===== END wending ===== */
+    },
   }
 ];
 
@@ -15914,7 +17403,7 @@ console.log('[西瓜聚合源] v1.40 已就绪 - 聚合星海/溯音/CHKSZ/长�
       var timer = setTimeout(function () {
         if (done) return;
         done = true;
-        resolve(true); // 探活超时按可用处理，不阻塞播放
+        resolve(true); // 超时视为可用：CDN 慢不代表链接死，宁可放行也别误杀
       }, timeout);
       try {
         request(url, {
@@ -15925,7 +17414,7 @@ console.log('[西瓜聚合源] v1.40 已就绪 - 聚合星海/溯音/CHKSZ/长�
           if (done) return;
           done = true;
           clearTimeout(timer);
-          if (err) return resolve(true);
+          if (err) return resolve(true); // 网络异常无法判定，放行
           var code = (res && res.statusCode) || 0;
           if (code >= 400) return resolve(false);
           var body = res && res.body;
@@ -16045,7 +17534,14 @@ console.log('[西瓜聚合源] v1.40 已就绪 - 聚合星海/溯音/CHKSZ/长�
           if (/[?&](id|mid|hash|rid|songmid)=undefined/i.test(url)) {
             throw new Error('直链含 undefined 占位符');
           }
+          // 网易 song/media/outer/url 接口已下线，返回的是 HTML 页面而不是音频
+          if (/music\.163\.com\/song\/media\/outer\/url/i.test(url)) {
+            throw new Error('网易外链接口已下线');
+          }
           if (!CONFIG.verify) return url;
+          // 只在「明确失败」时才拒绝：HTTP>=400、返回 HTML、返回 JSON 错误。
+          // 超时 / 网络异常一律放行——QQ、酷我 CDN 对 Range 请求经常慢或不支持，
+          // 若把超时当失败会把好链接误杀（实测比单挂星澜还差就是这个原因）。
           return probe(url, CONFIG.verifyTimeout).then(function (ok) {
             if (!ok) throw new Error('探活失败');
             return url;

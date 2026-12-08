@@ -59,6 +59,20 @@ const ROSTER = [
   { id: 'doubao',     name: '豆包定制',   file: 'doubao.js',  url: null },
   { id: 'yuxi',       name: '屿溪终章',   file: 'yuxi.js',    url: null },
   { id: 'xigua',      name: '西瓜聚合',   file: 'xigua.js',   url: null },
+
+  // ---- 以下 11 个来自另一个仓库 xzh767/lxmusic-source-all（489★）----
+  // 与上面各源内容指纹均不同，体积小、独立后端，纯粹用于加厚兜底。
+  { id: 'anne',       name: '安妮独家',   file: 'anne.js',    url: null },
+  { id: 'nya',        name: 'nya',        file: 'nya.js',     url: null },
+  { id: 'wuming',     name: '無名',       file: 'wuming.js',  url: null },
+  { id: 'zhizun',     name: '至尊源',     file: 'zhizun.js',  url: null },
+  { id: 'monster',    name: 'monster',    file: 'monster.js', url: null },
+  { id: 'zicheng',    name: '梓澄公益',   file: 'zicheng.js', url: null },
+  { id: 'ikunhk',     name: 'ikun香港',   file: 'ikunhk.js',  url: null },
+  { id: 'feimao',     name: '肥猫不肥',   file: 'feimao.js',  url: null },
+  { id: 'nianxin',    name: '念心',       file: 'nianxin.js', url: null },
+  { id: 'aya',        name: 'aya',        file: 'aya.js',     url: null },
+  { id: 'wending',    name: '稳定版',     file: 'wending.js', url: null },
 ];
 
 function arg(name) {

@@ -116,7 +116,9 @@ function buildFixture(overrides = {}) {
 
 const ALL_SUBS = ['xinglan', 'xinghai', 'q1010', 'yuningxi', 'qdy', 'changqing',
   'qingliang', 'feichangdao', 'helloworld', 'suyin', 'huanyin', 'hyw', 'huibq',
-  'qixian', 'huibi', 'kulao', 'doubao', 'yuxi', 'xigua'];
+  'qixian', 'huibi', 'kulao', 'doubao', 'yuxi', 'xigua',
+  'anne', 'nya', 'wuming', 'zhizun', 'monster', 'zicheng', 'ikunhk', 'feimao',
+  'nianxin', 'aya', 'wending'];
 
 (async () => {
   const realPath = path.join(ROOT, 'dist', 'lx-merge.js');
@@ -130,7 +132,7 @@ const ALL_SUBS = ['xinglan', 'xinghai', 'q1010', 'yuningxi', 'qdy', 'changqing',
   ok('status=true', inited && inited.status === true);
 
   const platforms = Object.keys(inited.sources).sort();
-  eq('平台被白名单收敛为 6 个', platforms, ['kg', 'kw', 'mg', 'qs', 'tx', 'wy']);
+  eq('平台被白名单收敛为 5 个（汽水已剔除）', platforms, ['kg', 'kw', 'mg', 'tx', 'wy']);
 
   const allQ = platforms.flatMap(p => inited.sources[p].qualitys);
   ok('没有非法档位 24bit', allQ.indexOf('24bit') < 0, JSON.stringify(allQ));
