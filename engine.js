@@ -31,8 +31,11 @@ var CONFIG = {
   //        复制 uin=xxxxx; qm_keyst=xxxxx
   txCookie: '',
 
-  // 同平台同时并发抢链的子源数量
-  concurrency: 8,
+  // 同平台同时并发抢链的子源数量。
+  // 每个平台有 32~48 个子源声明支持，并发太低会拖成多批串行：
+  // 实测 concurrency=8 时酷我平均 4.6 秒、最慢 10.3 秒，会被洛雪的检测超时掐掉。
+  // 提到 24 后一批就能覆盖大部分候选，首屏取链时间显著下降。
+  concurrency: 24,
   // 单个子源取链超时（毫秒）
   // 注意：子源内部自己会串行/并发跑多条后端，耗时经常 8~12 秒。
   // 这里必须比子源内部超时更长，否则会被外层提前掐死（实测 6000 会误杀 wy/kg）。
@@ -41,7 +44,14 @@ var CONFIG = {
   deadline: 22000,
   // 拿到直链后是否发一次 Range 请求探活（能过滤死链和试听片段，但多一次请求）
   verify: true,
-  verifyTimeout: 3000,
+  // 探活超时。酷我的 CDN（kw-er/car-er.kuwo.cn）响应常在 3~8 秒，
+  // 设 3000 会把正常链接判成超时，进而被当成坏链丢弃。
+  // 放宽到 9000：超时仍然放行（不误杀），但给慢 CDN 足够的判定时间。
+  verifyTimeout: 9000,
+  // 探活「软等待」上限：超过这个时间还没探完，就先返回链接，
+  // 让探活在后台继续跑（结果只用于健康度统计，不再阻塞用户）。
+  // 目的：既不误杀慢 CDN，也不让探活把首屏拖到洛雪检测超时。
+  verifyWait: 1500,
   // 音质校验：探活时若能从响应头拿到确切文件大小、且知道歌曲时长，
   // 就换算实际码率，低于该档位下限的判为「低音质文件冒充高档」并换下一个源。
   // 拿不到大小时一律放行，不会误杀。关掉它就退回「只要有 200 就算过」。
@@ -239,6 +249,47 @@ var BUILD_META = {};
     mg: ['192k'],
   };
 
+  // 已知失效的直链主机：这些主机本身已经挂了，返回的链接一定是坏的。
+  // 实测记录：
+  //   music.3e0.cn          → HTTP 522（Cloudflare 源站超时）
+  //   175.27.166.236:8928   → 连接失败
+  // 命中这些主机的链接直接判失败并换源，不浪费一次探活。
+  // 注意：只拉黑「整台主机都连不上」的，不拉黑偶尔抖动的。
+  var DEAD_HOSTS = [
+    'music.3e0.cn',
+    '175.27.166.236:8928',
+  ];
+
+  // ---------- 实测分层表 ----------
+  // 由 tools/measure.js 实测生成（4 首歌 × 4 平台 × 3 档位），
+  // 记录每个「平台 + 档位」下各子源的真实表现。
+  //
+  // 为什么要它：早期靠手写的 order 数组排序，纯凭印象。
+  // 实测发现 helloworld 在酷我母带是第 1 名（5451kbps），却根本不在 order 里；
+  // 同时 66 个源里有 46 个在任何平台都取不到链，却被无差别地一起请求，
+  // 把酷我拖到 10 秒以上，直接被洛雪的检测超时掐死。
+  //
+  // 结构：TIER_TABLE[平台][档位] = [ { id, pass, medianKbps }, ... ]（已按优劣排序）
+  // 注意：这只是「排序权重」，不是白名单 —— 表里没有的源照样参与，
+  // 只是排在后面。任何一个源挂掉，都不会导致无源可用。
+  var TIER_TABLE = /*__TIER_TABLE__*/{"kw":{"flac":[{"id":"fish2","pass":4,"medianKbps":1615},{"id":"kuwomobile","pass":4,"medianKbps":1615},{"id":"q1010","pass":4,"medianKbps":1615},{"id":"qingliang","pass":4,"medianKbps":1615},{"id":"qixian","pass":4,"medianKbps":1615},{"id":"fish","pass":3,"medianKbps":1615},{"id":"anne","pass":3,"medianKbps":1609},{"id":"mystery","pass":3,"medianKbps":1609},{"id":"quandou","pass":3,"medianKbps":1609},{"id":"xinglan","pass":3,"medianKbps":1609},{"id":"helloworld","pass":2,"medianKbps":1615},{"id":"yuxi","pass":2,"medianKbps":1615},{"id":"doubao","pass":2,"medianKbps":661},{"id":"huibi","pass":1,"medianKbps":1834},{"id":"suyin","pass":1,"medianKbps":915},{"id":"kxh","pass":1,"medianKbps":856},{"id":"juhe5","pass":1,"medianKbps":661},{"id":"qdy","pass":1,"medianKbps":661}],"320k":[{"id":"anne","pass":4,"medianKbps":315},{"id":"fish2","pass":4,"medianKbps":315},{"id":"fish","pass":4,"medianKbps":315},{"id":"kuwomobile","pass":4,"medianKbps":315},{"id":"q1010","pass":4,"medianKbps":315},{"id":"qingliang","pass":4,"medianKbps":315},{"id":"qixian","pass":4,"medianKbps":315},{"id":"quandou","pass":4,"medianKbps":315},{"id":"yuxi","pass":4,"medianKbps":315},{"id":"helloworld","pass":3,"medianKbps":313},{"id":"kxh","pass":2,"medianKbps":661},{"id":"doubao","pass":2,"medianKbps":300},{"id":"suyin","pass":1,"medianKbps":348}],"master":[{"id":"qixian","pass":4,"medianKbps":5451},{"id":"helloworld","pass":3,"medianKbps":5451}]},"tx":{"flac":[{"id":"fish2","pass":4,"medianKbps":856},{"id":"fish","pass":4,"medianKbps":856},{"id":"hyw","pass":4,"medianKbps":856},{"id":"huibi","pass":4,"medianKbps":856},{"id":"qixian","pass":4,"medianKbps":856},{"id":"xinglan","pass":4,"medianKbps":856},{"id":"xiguatang","pass":3,"medianKbps":843},{"id":"helloworld","pass":3,"medianKbps":754},{"id":"jiexiang","pass":3,"medianKbps":754},{"id":"q1010","pass":2,"medianKbps":5235},{"id":"doubao","pass":2,"medianKbps":661}],"320k":[{"id":"fish2","pass":3,"medianKbps":312},{"id":"qixian","pass":3,"medianKbps":312},{"id":"xinglan","pass":3,"medianKbps":312},{"id":"helloworld","pass":3,"medianKbps":294},{"id":"hyw","pass":3,"medianKbps":294},{"id":"doubao","pass":2,"medianKbps":300},{"id":"huibi","pass":1,"medianKbps":300},{"id":"jiexiang","pass":1,"medianKbps":300},{"id":"q1010","pass":1,"medianKbps":189}],"master":[{"id":"qixian","pass":4,"medianKbps":5235},{"id":"xinglan","pass":3,"medianKbps":4610}]},"kg":{"flac":[{"id":"qixian","pass":4,"medianKbps":754},{"id":"fish","pass":2,"medianKbps":1755},{"id":"doubao","pass":2,"medianKbps":661},{"id":"juhe5","pass":1,"medianKbps":661}],"320k":[{"id":"qixian","pass":3,"medianKbps":275},{"id":"doubao","pass":2,"medianKbps":300},{"id":"fish","pass":1,"medianKbps":313}],"master":[{"id":"qixian","pass":4,"medianKbps":4317}]},"mg":{"flac":[{"id":"qixian","pass":4,"medianKbps":754},{"id":"helloworld","pass":2,"medianKbps":755},{"id":"doubao","pass":2,"medianKbps":661},{"id":"fish","pass":1,"medianKbps":189}],"320k":[{"id":"helloworld","pass":3,"medianKbps":275},{"id":"qixian","pass":3,"medianKbps":275},{"id":"doubao","pass":2,"medianKbps":300},{"id":"fish","pass":1,"medianKbps":189}],"master":[{"id":"qixian","pass":4,"medianKbps":4610}]}};
+
+  /** 查某源在某平台某档位的实测得分；没有记录返回 0 */
+  function tierScore(subId, platform, tier) {
+    var t = TIER_TABLE[platform];
+    if (!t) return 0;
+    var list = t[tier];
+    if (!list) return 0;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === subId) {
+        // 达标率越高、码率越高，得分越高。
+        // 4/4 全过且 5235kbps 的源应该明显排在 1/4 的源前面。
+        return 1000 + list[i].pass * 100 + Math.min(999, Math.round((list[i].medianKbps || 0) / 10));
+      }
+    }
+    return 0;
+  }
+
   // ---------- 候选排序 ----------
   function pickBest(decl, want) {
     var below = decl.filter(function (q) { return rank(q) <= want; });
@@ -268,18 +319,31 @@ var BUILD_META = {};
         if (r > best) best = r;
       }
       var exact = decl.indexOf(q) >= 0;
+      var target = exact ? q : pickBest(decl, want);
       var ord = ordList.indexOf(sub.id);
+      // 实测得分：这是排序的主依据
+      var measured = tierScore(sub.id, platform, target);
       list.push({
         si: si,
         exact: exact,
-        target: exact ? q : pickBest(decl, want),
+        target: target,
         score: (exact ? 1000 : 0) + best,
         ord: ord < 0 ? 999 : ord,
+        measured: measured,
       });
     }
-    var useOrder = ordList.length > 0;
+    // 排序优先级（从高到低）：
+    //   1. 实测有成绩的排前面，成绩越高越前 —— 这是「分层表」在起作用
+    //   2. 同为实测有成绩：精确匹配该档位的优先
+    //   3. 实测无成绩的：按手写 order（兜底，保证任何源都有机会）
+    //   4. 最后按声明档位高低
     list.sort(function (a, b) {
-      if (useOrder && a.ord !== b.ord) return a.ord - b.ord;
+      var am = a.measured > 0 ? 1 : 0;
+      var bm = b.measured > 0 ? 1 : 0;
+      if (am !== bm) return bm - am;
+      if (am && bm && a.measured !== b.measured) return b.measured - a.measured;
+      if (a.exact !== b.exact) return a.exact ? -1 : 1;
+      if (a.ord !== b.ord) return a.ord - b.ord;
       return b.score - a.score;
     });
     return list;
@@ -380,35 +444,75 @@ var BUILD_META = {};
     return new Promise(function (resolve) {
       var done = false;
       var headTried = false;
+      var retried = false;
       var timer = setTimeout(function () {
         if (done) return;
         done = true;
         resolve({ ok: true, bps: 0 }); // 超时视为可用：CDN 慢不代表链接死，宁可放行也别误杀
       }, timeout);
-      try {
-        request(url, {
-          method: 'GET',
-          timeout: timeout,
-          headers: { Range: 'bytes=0-1023' },
-        }, function (err, res) {
-          if (done) return;
-          done = true;
-          clearTimeout(timer);
-          if (err) return resolve({ ok: true, bps: 0 }); // 网络异常无法判定，放行
-          var code = (res && res.statusCode) || 0;
-          if (code >= 400) return resolve({ ok: false, bps: 0, reason: 'HTTP ' + code });
-          var hdr = (res && res.headers) || {};
-          var ctype = String(hdr['content-type'] || hdr['Content-Type'] || '').toLowerCase();
+
+      // 连接类错误（DNS 失败 / 拒绝连接 / 证书错误）说明主机根本连不上，
+      // 这类链接交给播放器只会报错。重试一次仍然失败就判死。
+      // 注意：超时（AbortError）不算连接错误，走上面的放行逻辑。
+      function isConnError(e) {
+        var m = String((e && (e.code || e.message)) || '').toLowerCase();
+        if (/abort|timeout|timed out/.test(m)) return false;
+        return /enotfound|econnrefused|econnreset|eai_again|cert|socket|fetch failed|network/.test(m);
+      }
+
+      function go() {
+        try {
+          request(url, {
+            method: 'GET',
+            timeout: timeout,
+            headers: { Range: 'bytes=0-1023' },
+          }, function (err, res) {
+            if (done) return;
+            if (err) {
+              if (isConnError(err) && !retried) {
+                retried = true;
+                setTimeout(go, 250);
+                return;
+              }
+              if (isConnError(err)) {
+                done = true;
+                clearTimeout(timer);
+                return resolve({ ok: false, bps: 0, reason: '主机连不上：' + String(err.code || err.message || err).slice(0, 40) });
+              }
+              done = true;
+              clearTimeout(timer);
+              return resolve({ ok: true, bps: 0 }); // 非连接类异常无法判定，放行
+            }
+            done = true;
+            clearTimeout(timer);
+            var code = (res && res.statusCode) || 0;
+            if (code >= 400) return resolve({ ok: false, bps: 0, reason: 'HTTP ' + code });
+            var hdr = (res && res.headers) || {};
+            var ctype = String(hdr['content-type'] || hdr['Content-Type'] || '').toLowerCase();
           // 明确是网页/JSON 的，直接判死。
           // 有些中转代理会返回「最新视频 / 夸克APP」这类广告页冒充音频，必须拦掉。
           if (/text\/html|application\/json|text\/plain/.test(ctype)) {
             return resolve({ ok: false, bps: 0, reason: '返回 ' + ctype + '（不是音频）' });
+          }
+          // 标称是音频、却连总大小都没有的，多半是空壳中转。
+          // 注意只在「content-type 明确是音频」时才这样判，避免误杀不返回类型的 CDN。
+          if (/^audio\//.test(ctype) && totalBytesFromHeaders(hdr, code) === 0 && code === 200) {
+            var clRaw = hdr['content-length'] || hdr['Content-Length'];
+            if (clRaw && Number(clRaw) < 1024) {
+              return resolve({ ok: false, bps: 0, reason: '文件过小（' + clRaw + '字节）' });
+            }
           }
           var body = res && res.body;
           if (typeof body === 'string') {
             var head = body.slice(0, 64);
             if (/^\s*</.test(head)) return resolve({ ok: false, bps: 0, reason: 'HTML 页面' });
             if (/^\s*\{/.test(head)) return resolve({ ok: false, bps: 0, reason: 'JSON 错误' });
+            // 明确请求了 bytes=0-1023 却一个字节都没回来 → 坏链（空响应体）。
+            // 有些中转站会返回 200 + 空 body，早期版本把它当成功，
+            // 结果播放器拿到空文件直接报错。这种情况必须判死。
+            if (body.length === 0) {
+              return resolve({ ok: false, bps: 0, reason: '响应体为空' });
+            }
           }
           // 只有「拿到确切文件总大小」且「知道歌曲时长」时才换算码率，
           // 拿不到就返回 0 放行 —— 绝不因为探测不到而误杀好链接。
@@ -431,19 +535,23 @@ var BUILD_META = {};
               done = true;
               clearTimeout(timer);
               var bps2 = 0;
+              var bytes2 = 0;
               if (!err2 && res2) {
                 var t2 = totalBytesFromHeaders((res2 && res2.headers) || {}, (res2 && res2.statusCode) || 0);
-                if (t2 > 0) bps2 = t2 / durationSec;
+                if (t2 > 0) { bps2 = t2 / durationSec; bytes2 = t2; }
               }
-              resolve({ ok: true, bps: bps2 });
+              resolve({ ok: true, bps: bps2, bytes: bytes2 });
             });
             return;
           }
-          resolve({ ok: true, bps: bps });
+          resolve({ ok: true, bps: bps, bytes: total });
         });
       } catch (e) {
         if (!done) { done = true; clearTimeout(timer); resolve({ ok: true, bps: 0 }); }
       }
+      }
+
+      go();
     });
   }
 
@@ -596,13 +704,29 @@ var BUILD_META = {};
           if (/music\.163\.com\/song\/media\/outer\/url/i.test(url)) {
             throw new Error('网易外链接口已下线');
           }
+          // 已知失效主机：整台机器都连不上，链接必然是坏的，直接换源
+          for (var dh = 0; dh < DEAD_HOSTS.length; dh++) {
+            if (url.indexOf(DEAD_HOSTS[dh]) >= 0) {
+              throw new Error('主机已失效：' + DEAD_HOSTS[dh]);
+            }
+          }
           if (!CONFIG.verify) return url;
           // 探活 + 音质校验。
           // 只在「能拿到确切文件总大小 + 知道歌曲时长」时才换算码率，
           // 低于该档位下限就判失败 —— 这是拦「96kbps 文件冒充母带」的关键。
           // 探测不到大小时 bps=0，一律放行，绝不误杀。
-          return probe(url, CONFIG.verifyTimeout, c.target, durSec).then(function (r) {
-            if (!r.ok) throw new Error('探活失败');
+          //
+          // 关键：探活有「软等待」上限。慢 CDN（酷我常在 3~8 秒）会让整次取链
+          // 拖到洛雪检测超时，所以最多等 CONFIG.verifyWait 毫秒：
+          //   - 等到了：按结果判定（能拦冒充）
+          //   - 等不到：先返回链接（探活继续在后台跑，只用于更新健康度）
+          // 这样既不误杀慢 CDN，也不让探活拖垮首屏。
+          var pv = probe(url, CONFIG.verifyTimeout, c.target, durSec);
+          var soft = new Promise(function (res) {
+            setTimeout(function () { res({ ok: true, bps: 0, soft: true }); }, CONFIG.verifyWait);
+          });
+          return Promise.race([pv, soft]).then(function (r) {
+            if (!r.ok) throw new Error('探活失败：' + (r.reason || ''));
             if (CONFIG.checkQuality && r.bps > 0) {
               var floor = MIN_BPS[String(c.target).toLowerCase()] || 0;
               if (floor > 0 && r.bps < floor) {
@@ -610,12 +734,26 @@ var BUILD_META = {};
                   Math.round(floor * 8 / 1024) + 'kbps（冒充 ' + c.target + '）');
               }
             }
+            // 绝对下限：拿到确切大小、但整个文件小得离谱（< 200KB）的，一定是坏链。
+            // 一首 3 分钟以上的歌不可能只有 200KB —— 实测遇到过 0.07MB 的"成功"结果，
+            // 那是中转站返回了错误页/截断内容，播放器拿到会直接报错。
+            if (CONFIG.checkQuality && r.bytes > 0 && r.bytes < 200 * 1024 && durSec > 60) {
+              throw new Error('文件过小：' + (r.bytes / 1024).toFixed(0) + 'KB（疑似坏链）');
+            }
             return url;
           });
         }).then(function (url) {
           markOk(c.si, platform, c.target);
           bumpStat(sub.id, 'win');
           if (!best || gi < best.gi) best = { url: url, gi: gi, rank: G[gi].rank };
+          // 快速收尾：拿到「最高档」的结果就立刻返回，不必等同档其余候选跑完。
+          // 同档之间音质相同，先到先用，等待没有任何收益，只会拖慢首屏。
+          if (gi === 0) {
+            running--;
+            g.pending--;
+            g.done = true;
+            return finish();
+          }
           groupSettle();
           onSettle();
         }, function (e) {

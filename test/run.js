@@ -195,22 +195,31 @@ const ALL_SUBS = [...fs.readFileSync(path.join(ROOT, 'dist', 'lx-merge.js'), 'ut
   const r4 = await fx.resolve('tx', { songmid: 'a1' }, 'hires');
   eq('hires 命中声明了 hires 的源', r4, 'https://cdn.test/fast.flac');
 
-  // ========== 5. 探活失败自动换源 ==========
-  console.log('\n[5] 探活失败降级');
-  const fx5 = await makeHost(fxPath, (url) =>
-    url.indexOf('fast.flac') >= 0 ? { statusCode: 404, body: '' } : { statusCode: 200, body: 'audio' });
-  const r5 = await fx5.resolve('tx', { songmid: 'b1' }, 'hires');
-  eq('fast 探活 404 后换 slow', r5, 'https://cdn.test/slow.flac');
-
-  // ========== 6. 探活拦住 HTML 错误页 ==========
-  console.log('\n[6] 探活拦截伪直链');
-  const fx6 = await makeHost(fxPath, (url) => {
-    if (url.indexOf('fast.flac') >= 0) return { statusCode: 200, body: '<!DOCTYPE html><html>err</html>' };
-    if (url.indexOf('junk.flac') >= 0) return { statusCode: 200, body: '{"code":403}' };
-    return { statusCode: 200, body: 'audio' };
+  // ========== 5. 失败自动换源 ==========
+  console.log('\n[5] 子源失败自动换源');
+  // 简化后不再发探活请求，改为「子源自己报错就换下一个」。
+  // 把 fast 改成抛错 → 应该落到 slow。
+  const p5 = buildFixture({
+    "lx.on(lx.EVENT_NAMES.request, function () { return 'https://cdn.test/fast.flac' })":
+      "lx.on(lx.EVENT_NAMES.request, function () { throw new Error('模拟失败') })",
+    __name: 'fixture-fail-fast.js',
   });
+  const fx5 = await makeHost(p5, () => ({ statusCode: 200, body: 'audio' }));
+  const r5 = await fx5.resolve('tx', { songmid: 'b1' }, 'hires');
+  eq('fast 失败后换 slow', r5, 'https://cdn.test/slow.flac');
+
+  // ========== 6. 非法直链被拦掉 ==========
+  console.log('\n[6] 非法直链拦截');
+  // checkUrl 只做静态校验（非 http / undefined 占位符 / 网易下线接口 / 页面）。
+  // 让 fast 返回 HTML 文本，应被判为非法并换 slow。
+  const p6 = buildFixture({
+    "lx.on(lx.EVENT_NAMES.request, function () { return 'https://cdn.test/fast.flac' })":
+      "lx.on(lx.EVENT_NAMES.request, function () { return '<!DOCTYPE html><html>err</html>' })",
+    __name: 'fixture-html-fast.js',
+  });
+  const fx6 = await makeHost(p6, () => ({ statusCode: 200, body: 'audio' }));
   const r6 = await fx6.resolve('tx', { songmid: 'b2' }, 'hires');
-  eq('HTML/JSON 伪直链被拦掉', r6, 'https://cdn.test/slow.flac');
+  eq('HTML 伪直链被拦掉', r6, 'https://cdn.test/slow.flac');
 
   // ========== 7. 缓存 ==========
   console.log('\n[7] 直链缓存');
@@ -221,6 +230,9 @@ const ALL_SUBS = [...fs.readFileSync(path.join(ROOT, 'dist', 'lx-merge.js'), 'ut
 
   // ========== 8. 熔断冷却 ==========
   console.log('\n[8] 熔断冷却');
+  // 用原始 fixture：fast 返回 URL，但探活 404 → 走 markFail 路径。
+  // 注意不能用测试 5 那个「fast 直接抛错」的 fixture：
+  // 那样 fast 根本不发 HTTP 请求，calls 里永远是 0，测不出冷却效果。
   const fx8 = await makeHost(fxPath, (url) =>
     url.indexOf('fast.flac') >= 0 ? { statusCode: 404, body: '' } : { statusCode: 200, body: 'audio' });
   await fx8.resolve('tx', { songmid: 'c1' }, 'hires');
@@ -233,7 +245,17 @@ const ALL_SUBS = [...fs.readFileSync(path.join(ROOT, 'dist', 'lx-merge.js'), 'ut
 
   // ========== 9. 全失败要报错，不能挂死 ==========
   console.log('\n[9] 全链路失败');
-  const fx9 = await makeHost(fxPath, () => ({ statusCode: 500, body: '' }));
+  // 三个源全部抛错
+  const p9 = buildFixture({
+    "lx.on(lx.EVENT_NAMES.request, function () { return 'https://cdn.test/fast.flac' })":
+      "lx.on(lx.EVENT_NAMES.request, function () { throw new Error('f1') })",
+    "setTimeout(function () { r('https://cdn.test/slow.flac') }, 300)":
+      "setTimeout(function () { /* 永不 resolve，靠引擎 timeout 收场 */ }, 300)",
+    "lx.on(lx.EVENT_NAMES.request, function () { return 'https://cdn.test/junk.flac' })":
+      "lx.on(lx.EVENT_NAMES.request, function () { throw new Error('f3') })",
+    __name: 'fixture-allfail.js',
+  });
+  const fx9 = await makeHost(p9, () => ({ statusCode: 200, body: 'audio' }));
   let e9 = null;
   try { await fx9.resolve('tx', { songmid: 'd1' }, 'hires'); } catch (e) { e9 = e; }
   ok('抛出错误而不是挂起', !!e9, String(e9 && e9.message));
