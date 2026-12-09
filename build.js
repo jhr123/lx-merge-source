@@ -110,6 +110,10 @@ const ROSTER = [
   { id: 'hei',         name: 'Hei Music',     file: 'hei.js',         url: null },
   { id: 'duli',        name: '独家音源',      file: 'duli.js',        url: null },
   { id: 'fish2',       name: 'fish解密版',    file: 'fish2.js',       url: null },
+  // fish 原版：pdone 仓库提供稳定 latest.js 路径，能自动跟进上游更新。
+  // 实测 flac 能出 1609kbps（比星澜的 859kbps 高一倍），值得单独收进来。
+  { id: 'fish',        name: 'fish_music',    file: 'fish.js',
+    url: 'https://raw.githubusercontent.com/pdone/lx-music-source/main/fish/latest.js' },
   { id: 'juhe5',       name: '聚合v5融合',    file: 'juhe5.js',       url: null },
   { id: 'quandou',     name: '全豆要',        file: 'quandou.js',     url: null },
 

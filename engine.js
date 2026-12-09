@@ -56,14 +56,14 @@ var CONFIG = {
   initWait: 1200,
 
   // 子源优先级，靠前的先试。留空按音质匹配度排。
-  order: ['xinglan', 'jiexiang', 'xinghai', 'qixian', 'huibi', 'kulao', 'doubao', 'xigua'],
+  order: ['xinglan', 'jiexiang', 'xinghai', 'qixian', 'huibi', 'kulao', 'doubao', 'xigua', 'fish'],
   // 按平台指定优先源：酷我把专用小源排前面（它们更快），避免被大聚合源拖慢
   platformOrder: {
-    kw: ['kuwomobile', 'kuwocar', 'yibai6', 'yibai4', 'xinglan', 'qixian', 'huibi', 'kulao'],
-    wy: ['xinglan', 'xinghai', 'jiexiang', 'qixian', 'huibi', 'doubao', 'yuxi'],
-    kg: ['xinglan', 'jiexiang', 'xinghai', 'kulao', 'doubao', 'xinglan'],
-    tx: ['xinglan', 'jiexiang', 'qixian', 'huibi', 'doubao', 'xinghai'],
-    mg: ['xinglan', 'xinghai', 'jiexiang', 'qixian', 'doubao'],
+    kw: ['kuwomobile', 'kuwocar', 'yibai6', 'yibai4', 'xinglan', 'qixian', 'huibi', 'kulao', 'fish'],
+    wy: ['xinglan', 'xinghai', 'jiexiang', 'qixian', 'huibi', 'doubao', 'yuxi', 'fish'],
+    kg: ['xinglan', 'jiexiang', 'xinghai', 'kulao', 'doubao', 'fish'],
+    tx: ['xinglan', 'jiexiang', 'qixian', 'huibi', 'doubao', 'xinghai', 'fish'],
+    mg: ['xinglan', 'xinghai', 'jiexiang', 'qixian', 'doubao', 'fish'],
   },
   // 禁用的子源，例如 ['q1010']
   disable: [],

@@ -1,9 +1,9 @@
 {
-  "version": "1.1.57",
-  "builtAt": "2026-12-09 01:30:01Z",
-  "contentHash": "7dbb0fde3c1aec160477a5c48553b9ecc2d00028e0b84818eb256be87cc53cbf",
+  "version": "1.1.61",
+  "builtAt": "2026-12-09 02:17:49Z",
+  "contentHash": "6d3ce9d64c27f8be67386b4ef1218e67a847988c31a14ebb0006bd3b0dd72e0a",
   "changed": false,
-  "sizeKB": 1314.4,
+  "sizeKB": 1939.3,
   "sources": [
     {
       "id": "xinglan",
@@ -311,6 +311,11 @@
       "kb": 20.4
     },
     {
+      "id": "fish",
+      "name": "fish_music",
+      "kb": 624.6
+    },
+    {
       "id": "juhe5",
       "name": "聚合v5融合",
       "kb": 21.4
@@ -335,7 +340,7 @@
   "updateUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
   "stableUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
   "rawUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/lx-merge.js",
-  "versionedUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/v1.1.57/lx-merge.js",
+  "versionedUrl": "https://raw.githubusercontent.com/jhr123/lx-merge-source/build/v1.1.61/lx-merge.js",
   "purgeUrls": [
     "https://purge.jsdelivr.net/gh/jhr123/lx-merge-source@build/lx-merge.js",
     "https://purge.jsdelivr.net/gh/jhr123/lx-merge-source@build/version.json"
