@@ -178,41 +178,68 @@ async function getSource(item, offline) {
 }
 
 /**
- * 版本号：语义化 x.y.z，每次构建 patch 自动 +1。
- * 以上一次发布的 version.json 为基准（先读远端 build 分支，读不到再用本地），
- * 这样本地构建和 CI 构建都能单调递增，播放器的版本比对才认得出来。
+ * 版本号：语义化 x.y.z。
+ *
+ * 关键改动：不再「每次构建无条件 +1」。
+ * 之前 CI 每 6 小时跑一次，即使 65 个子源一行都没变，版本号照样 +1，
+ * 结果洛雪每隔 6 小时弹一次「什么都没变」的更新提示，纯噪音。
+ *
+ * 现在改为「内容指纹驱动」：
+ *   - 构建时先用占位符生成产物，算 sha256 指纹；
+ *   - 指纹和线上 version.json 里的 contentHash 相同 → 复用旧版本号（不弹更新）；
+ *   - 不同 → 才 patch +1 发新版本。
+ * 这样只有真变化（子源更新、引擎修复）才会触发更新提示。
  */
 const RAW_VERSION_URL = 'https://raw.githubusercontent.com/jhr123/lx-merge-source/build/version.json';
 
-async function nextVersion(offline) {
-  const cands = [];
-  if (!offline) {
-    try {
-      const r = await fetch(RAW_VERSION_URL + '?t=' + Date.now(), {
-        headers: { 'user-agent': 'lx-merge-build' },
-      });
-      if (r.ok) cands.push((await r.json()).version);
-    } catch (e) { /* 忽略 */ }
+/** 取线上现有清单（拿不到返回 null，不阻断构建） */
+async function fetchRemoteManifest(offline) {
+  if (offline) return null;
+  try {
+    const r = await fetch(RAW_VERSION_URL + '?t=' + Date.now(), {
+      headers: { 'user-agent': 'lx-merge-build' },
+    });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) {
+    return null;
   }
+}
+
+function readLocalManifest() {
   try {
     const p = path.join(DIST_DIR, 'version.json');
-    if (fs.existsSync(p)) cands.push(JSON.parse(fs.readFileSync(p, 'utf8')).version);
-  } catch (e) { /* 忽略 */ }
+    if (!fs.existsSync(p)) return null;
+    return JSON.parse(fs.readFileSync(p, 'utf8'));
+  } catch (e) {
+    return null;
+  }
+}
 
-  // 取远端和本地里「更大的那个」再 +1，避免本地连推两次撞号
+/** 版本号自增（以上一次为基准，取远端和本地里更大的那个 +1） */
+function bumpVersion(manifests) {
   let best = null;
-  for (const v of cands) {
-    const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v || '');
-    if (!m) continue;
-    const patch = Number(m[3]);
+  for (const m of manifests) {
+    const v = m && m.version;
+    const mm = /^(\d+)\.(\d+)\.(\d+)/.exec(v || '');
+    if (!mm) continue;
+    const patch = Number(mm[3]);
     if (patch >= 1000) continue; // 旧的长日期版本号，忽略
-    const n = [Number(m[1]), Number(m[2]), patch];
+    const n = [Number(mm[1]), Number(mm[2]), patch];
     if (!best || n[0] > best[0] ||
         (n[0] === best[0] && n[1] > best[1]) ||
         (n[0] === best[0] && n[1] === best[1] && n[2] > best[2])) best = n;
   }
   if (!best) return '1.1.1';
   return `${best[0]}.${best[1]}.${best[2] + 1}`;
+}
+
+/** 内容指纹：把版本号和构建时间归一化后算 sha256，只反映「实质内容」 */
+function contentHashOf(code) {
+  const normalized = code
+    .replace(/\d+\.\d+\.\d+/g, 'VER')                 // 版本号
+    .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ/g, 'TS'); // 构建时间
+  return require('crypto').createHash('sha256').update(normalized).digest('hex');
 }
 
 (async () => {
@@ -279,26 +306,57 @@ async function nextVersion(offline) {
 
   // --reuse-version：直接复用已有 dist/version.json 的版本号，不再自增
   // （用于本地想重打一次同版本产物，或同一次发布里产出多个变体）
+  // ---------- 版本号：内容指纹驱动 ----------
+  // 流程：先用占位符产出候选产物 → 算指纹 → 和线上比对 → 相同就复用版本号，不同才 +1。
+  const payload = 'var SOURCES = [\n' + blocks.join(',\n') + '\n];';
+
+  /** 用指定版本号生成最终产物 */
+  function render(ver) {
+    const builtAtStr = new Date().toISOString().replace('T', ' ').slice(0, 19) + 'Z';
+    const stampVersion = engine.replace(/__BUILD_VERSION__/g, ver);
+    const withMeta = stampVersion
+      .replace("var BUILD_META = {};", `var BUILD_META = ${JSON.stringify({
+        version: ver, builtAt: builtAtStr, sources: meta.map(m => m.id),
+      })};`);
+    let o = withMeta.replace('/*__SOURCES__*/', () => payload);
+    if (isPrivate) o = o.replace('@name 青鸟 v', '@name 青鸟私享 v');
+    return { code: o, builtAt: builtAtStr };
+  }
+
+  const remoteManifest = await fetchRemoteManifest(offline);
+  const localManifest = readLocalManifest();
+
+  // 候选产物用固定占位版本号，指纹只反映实质内容
+  const probeCode = render('0.0.0').code;
+  const contentHash = contentHashOf(probeCode);
+
   let version;
+  let unchanged = false;
+
   if (reuseVersion) {
     const p = path.join(DIST_DIR, 'version.json');
     if (!fs.existsSync(p)) throw new Error('--reuse-version 需要先有一次全量构建（dist/version.json 不存在）');
     version = JSON.parse(fs.readFileSync(p, 'utf8')).version;
+  } else if (has('--force-version')) {
+    // 强制发新版本（改了引擎但想手动控号时用）
+    version = bumpVersion([remoteManifest, localManifest]);
   } else {
-    version = await nextVersion(offline);
+    // 找一个「指纹相同」的既有清单：优先线上，其次本地。
+    // 命中就复用它的版本号 —— 这样 CI 空转不会产生无意义的版本递增。
+    const sameRemote = remoteManifest && remoteManifest.contentHash === contentHash && remoteManifest.version;
+    const sameLocal = localManifest && localManifest.contentHash === contentHash && localManifest.version;
+    if (sameRemote) {
+      version = remoteManifest.version;
+      unchanged = true;
+    } else if (sameLocal) {
+      version = localManifest.version;
+      unchanged = true;
+    } else {
+      version = bumpVersion([remoteManifest, localManifest]);
+    }
   }
-  const builtAt = new Date().toISOString().replace('T', ' ').slice(0, 19) + 'Z';
 
-  // 把版本号和子源名册注入引擎头部
-  const stampVersion = engine.replace(/__BUILD_VERSION__/g, version);
-  const withMeta = stampVersion
-    .replace("var BUILD_META = {};", `var BUILD_META = ${JSON.stringify({
-      version, builtAt, sources: meta.map(m => m.id),
-    })};`);
-
-  const payload = 'var SOURCES = [\n' + blocks.join(',\n') + '\n];';
-  let out = withMeta.replace('/*__SOURCES__*/', () => payload);
-  if (isPrivate) out = out.replace('@name 青鸟 v', '@name 青鸟私享 v');
+  const { code: out, builtAt } = render(version);
 
   const distPath = path.join(DIST_DIR, isPrivate ? 'qingniao-private.js' : 'lx-merge.js');
   fs.writeFileSync(distPath, out, 'utf8');
@@ -307,6 +365,8 @@ async function nextVersion(offline) {
   const manifest = {
     version,
     builtAt,
+    contentHash,
+    changed: !unchanged,
     sizeKB: +(Buffer.byteLength(out, 'utf8') / 1024).toFixed(1),
     sources: meta.map(m => ({ id: m.id, name: m.name, kb: +(m.bytes / 1024).toFixed(1) })),
     healthUpdatedAt: health ? health.updatedAt : null,
@@ -332,7 +392,8 @@ async function nextVersion(offline) {
   // ---------- 汇报 ----------
   console.log('');
   console.log('构建完成 → ' + distPath);
-  console.log('  版本：' + version);
+  console.log('  版本：' + version + (unchanged ? '（内容与线上一致，复用版本号，不弹更新）' : '（内容有变化，发新版本）'));
+  console.log('  指纹：' + contentHash.slice(0, 16) + '…');
   console.log('  体积：' + manifest.sizeKB + ' KB');
   console.log('  子源：' + meta.length + ' 个');
   if (healthLog.length) {
